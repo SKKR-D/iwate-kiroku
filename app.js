@@ -52,12 +52,12 @@ function nav(page, evId, sex) {
   render(); window.scrollTo(0, 0);
 }
 function askLeave(go) { modal('保存していません', '<p>この画面で入れた内容は、まだ保存されていません。</p>', [{ label: '続けて入れる', cls: 'btn-primary' }, { label: '保存しないで離れる', cls: 'btn-danger', fn: function () { DIRTY = false; Q = []; F = null; closeModal(); go(); } }]); }
-function goBack() { nav(V.page === 'queue' ? 'essay' : (V.page === 'form' || V.page === 'score' ? 'result' : 'home')); }
+function goBack() { if (V.page === 'home') { location.href = PORTAL; return; } nav(V.page === 'queue' ? 'essay' : (V.page === 'form' || V.page === 'score' ? 'result' : 'home')); }
 window.addEventListener('beforeunload', function (e) { if (DIRTY) { e.preventDefault(); e.returnValue = ''; } });
 function dock(html) { $('dock').hidden = !html; $('dockIn').innerHTML = html || ''; }
 function render() {
   if (!V.ev || !ev(V.ev)) V.ev = defaultEvent();
-  $('title').textContent = TITLES[V.page]; $('back').hidden = V.page === 'home'; $('who').textContent = D.me.name;
+  $('title').textContent = TITLES[V.page]; $('back').hidden = false; $('back').textContent = V.page === 'home' ? 'ポータル' : 'もどる'; $('who').textContent = D.me.name;
   var h = ''; for (var i = 0; i < NAV.length; i++) h += '<button class="' + (NAV[i][0] === V.page || (V.page === 'queue' && NAV[i][0] === 'essay') || ((V.page === 'form' || V.page === 'score') && NAV[i][0] === 'result') ? 'on' : '') + '" onclick="nav(\'' + NAV[i][0] + '\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + NAV[i][2] + '"/></svg>' + NAV[i][1] + '</button>';
   $('navIn').innerHTML = h; $('nav').hidden = false; dock('');
   ({ home: vHome, essay: vEssay, result: vResult, photo: vPhoto, roster: vRoster, queue: vQueue, form: vForm, score: vScore })[V.page]();
