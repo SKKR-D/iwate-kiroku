@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>記録集づくり</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="kiroku.css">
+</head>
+<body>
+<header class="top"><div class="top-in"><button class="back" id="back" onclick="goBack()" hidden>もどる</button><h1 id="title">記録集づくり</h1><span class="who" id="who"></span></div></header>
+<div id="note"></div>
+<main id="main"><p class="empty">読み込んでいます…</p></main>
+<div class="dock" id="dock" hidden><div class="dock-in" id="dockIn"></div></div>
+<nav class="nav" id="nav" hidden><div class="nav-in" id="navIn"></div></nav>
+<div class="toast" id="toast" role="status" hidden></div>
+<div id="modalRoot"></div>
+<input type="file" id="file" accept="application/pdf,image/jpeg,image/png" multiple hidden>
+<script src="config.js"></script>
+<script src="lib/jsQR.js"></script>
+<script src="scan.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
