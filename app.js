@@ -33,7 +33,8 @@ function evByNo(no) { for (var i = 0; i < D.events.length; i++) if (D.events[i].
 function pl(id) { for (var i = 0; i < D.players.length; i++) if (D.players[i].id === id) return D.players[i]; return null; }
 function teamsSet(sex) { for (var i = 0; i < D.players.length; i++) if (D.players[i].sex === sex && D.players[i].ab) return true; return false; }
 // その行事に出る選手（Ａだけの行事は、Ａが決まるまで全員を出す）
-function members(e, sex) {
+function members(e, sex) { var x = (D.absent && D.absent[e.id]) || []; return allMembers(e, sex).filter(function (p) { return x.indexOf(p.id) < 0; }); }
+function allMembers(e, sex) {
   var o = D.players.filter(function (p) { return p.sex === sex && (e.target !== 'Ａ' || !teamsSet(sex) || p.ab === 'Ａ'); });
   return o.sort(function (a, b) { return a.no - b.no; });
 }
@@ -43,24 +44,25 @@ function callName(id) { var p = pl(id); return p ? p.call : '？'; }
 function pairName(a) { return (a || []).map(callName).join('・'); }
 
 /* ================= 画面の切り替え ================= */
-var NAV = [['home', '全体', 'M3 11l9-7 9 7v9H3z M9 20v-6h6v6'], ['essay', '作文', 'M6 3h8l4 4v14H6z M14 3v4h4 M9 12h6 M9 16h6'], ['result', '結果', 'M4 5h16v14H4z M12 5v14 M4 12h16'], ['photo', '写真', 'M4 7h4l2-3h4l2 3h4v12H4z M12 10a3.2 3.2 0 100 6.4 3.2 3.2 0 000-6.4'], ['roster', '名簿', 'M8 11a3 3 0 100-6 3 3 0 000 6z M2.5 20c0-4 2.5-6 5.5-6s5.500 2 5.500 6 M16 5h5 M16 10h5 M17 15h4']];
-var TITLES = { home: '記録集づくり', essay: '作文', result: '試合結果', photo: '写真を選ぶ', roster: '選手名簿', queue: '作文を入れる', form: '試合結果を入れる', score: 'スコアから取り込む' };
+var NAV = [['home', '全体', 'M3 11l9-7 9 7v9H3z M9 20v-6h6v6'], ['essay', '作文', 'M6 3h8l4 4v14H6z M14 3v4h4 M9 12h6 M9 16h6'], ['result', '結果', 'M4 5h16v14H4z M12 5v14 M4 12h16'], ['photo', '写真', 'M4 7h4l2-3h4l2 3h4v12H4z M12 10a3.2 3.2 0 100 6.4 3.2 3.2 0 000-6.4'], ['book', '冊子', 'M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2z M12 6v14'], ['roster', '名簿', 'M8 11a3 3 0 100-6 3 3 0 000 6z M2.5 20c0-4 2.5-6 5.5-6s5.500 2 5.500 6 M16 5h5 M16 10h5 M17 15h4']];
+var TITLES = { home: '記録集づくり', essay: '作文', result: '試合結果', photo: '写真を選ぶ', roster: '選手名簿', queue: '作文を入れる', form: '試合結果を入れる', score: 'スコアから取り込む', book: '冊子', words: '冊子の文字' };
 function nav(page, evId, sex) {
   if (DIRTY) { askLeave(function () { nav(page, evId, sex); }); return; }
+  if (typeof clearPrint === 'function') clearPrint();
   V.page = page; if (evId) V.ev = evId; if (sex) V.sex = sex;
-  if (page === 'photo') PH = null;
+  if (page === 'photo') PH = null; if (page === 'words') BF = null;
   render(); window.scrollTo(0, 0);
 }
-function askLeave(go) { modal('保存していません', '<p>この画面で入れた内容は、まだ保存されていません。</p>', [{ label: '続けて入れる', cls: 'btn-primary' }, { label: '保存しないで離れる', cls: 'btn-danger', fn: function () { DIRTY = false; Q = []; F = null; closeModal(); go(); } }]); }
-function goBack() { if (V.page === 'home') { location.href = PORTAL; return; } nav(V.page === 'queue' ? 'essay' : (V.page === 'form' || V.page === 'score' ? 'result' : 'home')); }
+function askLeave(go) { modal('保存していません', '<p>この画面で入れた内容は、まだ保存されていません。</p>', [{ label: '続けて入れる', cls: 'btn-primary' }, { label: '保存しないで離れる', cls: 'btn-danger', fn: function () { DIRTY = false; Q = []; F = null; BF = null; closeModal(); go(); } }]); }
+function goBack() { if (V.page === 'home') { location.href = PORTAL; return; } nav(V.page === 'queue' ? 'essay' : (V.page === 'form' || V.page === 'score' ? 'result' : (V.page === 'words' ? (BF ? 'words' : 'book') : 'home'))); }
 window.addEventListener('beforeunload', function (e) { if (DIRTY) { e.preventDefault(); e.returnValue = ''; } });
 function dock(html) { $('dock').hidden = !html; $('dockIn').innerHTML = html || ''; }
 function render() {
   if (!V.ev || !ev(V.ev)) V.ev = defaultEvent();
   $('title').textContent = TITLES[V.page]; $('back').hidden = false; $('back').textContent = V.page === 'home' ? 'ICGRスタッフ' : 'もどる'; $('who').textContent = D.me.name;
-  var h = ''; for (var i = 0; i < NAV.length; i++) h += '<button class="' + (NAV[i][0] === V.page || (V.page === 'queue' && NAV[i][0] === 'essay') || ((V.page === 'form' || V.page === 'score') && NAV[i][0] === 'result') ? 'on' : '') + '" onclick="nav(\'' + NAV[i][0] + '\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + NAV[i][2] + '"/></svg>' + NAV[i][1] + '</button>';
+  var h = ''; for (var i = 0; i < NAV.length; i++) h += '<button class="' + (NAV[i][0] === V.page || (V.page === 'queue' && NAV[i][0] === 'essay') || ((V.page === 'form' || V.page === 'score') && NAV[i][0] === 'result') || (V.page === 'words' && NAV[i][0] === 'book') ? 'on' : '') + '" onclick="nav(\'' + NAV[i][0] + '\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + NAV[i][2] + '"/></svg>' + NAV[i][1] + '</button>';
   $('navIn').innerHTML = h; $('nav').hidden = false; dock('');
-  ({ home: vHome, essay: vEssay, result: vResult, photo: vPhoto, roster: vRoster, queue: vQueue, form: vForm, score: vScore })[V.page]();
+  ({ home: vHome, essay: vEssay, result: vResult, photo: vPhoto, roster: vRoster, queue: vQueue, form: vForm, score: vScore, book: vBook, words: vWords })[V.page]();
 }
 function defaultEvent() { var t = D.today, l = D.events[0].id; for (var i = 0; i < D.events.length; i++) if (D.events[i].start <= t) l = D.events[i].id; return l; }
 function evTabs() { var h = '<div class="ev-pick">'; for (var i = 0; i < D.events.length; i++) h += '<button class="' + (D.events[i].id === V.ev ? 'on' : '') + '" onclick="nav(\'' + V.page + '\',\'' + D.events[i].id + '\')">' + esc(D.events[i].name) + '</button>'; return h + '</div>'; }
@@ -84,20 +86,25 @@ function line(p, e, t, v) { return '<button class="prog" onclick="nav(\'' + p + 
 
 /* ================= 作文の一覧 ================= */
 function vEssay() {
-  var e = ev(V.ev), m = members(e, V.sex), rest = [], h = evTabs() + sexTabs(), i, c;
+  var e = ev(V.ev), m = members(e, V.sex), rest = [], h = evTabs() + sexTabs(), i, c, off = allMembers(e, V.sex).filter(function (p) { return m.indexOf(p) < 0; });
   for (i = 0; i < m.length; i++) if (!essayOf(e.id, m[i].id)) rest.push(m[i]);
   if (e.target === 'Ａ' && !teamsSet(V.sex)) h += '<p class="banner banner-theme">Ａチームが決まるまで、全員を並べています。決まったら「名簿」でＡ・Ｂを選んでください。</p>';
   h += '<div class="card"><div class="res-head"><h3>' + V.sex + '　' + zen(m.length - rest.length) + '／' + zen(m.length) + '人</h3>' + (rest.length ? '<button class="link" onclick="copyRest()">まだの選手の名前をコピー</button>' : '<span class="chip chip-ok">そろいました</span>') + '</div></div><div class="sheets">';
   var ids = [];
   for (i = 0; i < m.length; i++) {
     c = essayOf(e.id, m[i].id);
-    if (!c) { h += '<div class="sheet none"><div class="im"><span>まだ</span></div><span class="nm">' + esc(m[i].name) + '</span></div>'; continue; }
+    if (!c) { h += '<button class="sheet none" onclick="askAbsent(\'' + m[i].id + '\',true)"><div class="im"><span>まだ</span></div><span class="nm">' + esc(m[i].name) + '</span></button>'; continue; }
     if (!TH[c.id]) ids.push(c.id);
     h += '<button class="sheet" onclick="openEssay(\'' + c.id + '\')"><div class="im" id="t_' + c.id + '">' + (TH[c.id] ? '<img alt="" src="' + TH[c.id] + '">' : '<span>読み込み中</span>') + '</div><span class="nm">' + esc(m[i].name) + '</span>' + (c.warn ? '<span class="chip chip-warn">' + esc(c.warn) + '</span>' : '') + '</button>';
   }
-  $('main').innerHTML = h + '</div>';
+  h += '</div>'; if (off.length) h += '<h3>参加しなかった選手</h3><div class="chips">' + off.map(function (p) { return '<button class="chipbtn" onclick="askAbsent(\'' + p.id + '\',false)">' + esc(p.name) + '</button>'; }).join('') + '</div>';
+  $('main').innerHTML = h;
   dock('<button class="btn btn-primary btn-block" onclick="pick()">作文を入れる（PDF・写真）</button>');
   loadThumbs('essayThumbs', ids, function (id) { return $('t_' + id); });
+}
+function askAbsent(id, on) {
+  var p = pl(id), e = ev(V.ev);
+  modal(p.name + '　' + e.name, on ? '<p>作文はまだ入っていません。この行事に参加しなかったときは、「参加しなかった」にすると、作文の数に入れず、冊子のページも作りません。</p>' : '<p>参加した選手に戻します。</p>', [{ label: '閉じる' }, { label: on ? '参加しなかった' : '参加に戻す', cls: 'btn-primary', fn: function (b) { hold(b, true); api('saveAbsent', { ev: e.id, pl: id, on: on }).then(function (r) { D.absent = r.absent; closeModal(); keep(); }).catch(function (x) { hold(b, false); oops(x); }); } }]);
 }
 function loadThumbs(action, ids, box) {
   var next = function () {
@@ -122,7 +129,7 @@ function openEssay(id) {
 }
 function options(e, sel) {
   var h = '<option value="">選手を選ぶ</option>';
-  ['男子', '女子'].forEach(function (s) { h += '<optgroup label="' + s + '">'; members(e, s).forEach(function (p) { h += '<option value="' + p.id + '"' + (p.id === sel ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }); h += '</optgroup>'; });
+  ['男子', '女子'].forEach(function (s) { h += '<optgroup label="' + s + '">'; allMembers(e, s).forEach(function (p) { h += '<option value="' + p.id + '"' + (p.id === sel ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }); h += '</optgroup>'; });
   return h;
 }
 function fixPlayer(c) {
