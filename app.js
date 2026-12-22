@@ -1,5 +1,5 @@
 /* 記録集づくり ES5
-   スタッフの登録は連絡システム（指導者ポータル）と共通。同じ端末なら、そのまま入れる */
+   スタッフの登録は連絡システム（ICGRスタッフ）と共通。同じ端末なら、そのまま入れる */
 var KEY = 'icgr_staff_key', PORTAL = 'https://skkr-d.github.io/moeagare/staff.html';
 var D = null, V = { page: 'home', ev: '', sex: '男子' }, Q = [], F = null, TH = {}, PH = null, WORK = null, DIRTY = false;
 var NET_ERROR = '通信できませんでした。電波のよい所でもう一度お試しください。';
@@ -57,7 +57,7 @@ window.addEventListener('beforeunload', function (e) { if (DIRTY) { e.preventDef
 function dock(html) { $('dock').hidden = !html; $('dockIn').innerHTML = html || ''; }
 function render() {
   if (!V.ev || !ev(V.ev)) V.ev = defaultEvent();
-  $('title').textContent = TITLES[V.page]; $('back').hidden = false; $('back').textContent = V.page === 'home' ? 'ポータル' : 'もどる'; $('who').textContent = D.me.name;
+  $('title').textContent = TITLES[V.page]; $('back').hidden = false; $('back').textContent = V.page === 'home' ? 'ICGRスタッフ' : 'もどる'; $('who').textContent = D.me.name;
   var h = ''; for (var i = 0; i < NAV.length; i++) h += '<button class="' + (NAV[i][0] === V.page || (V.page === 'queue' && NAV[i][0] === 'essay') || ((V.page === 'form' || V.page === 'score') && NAV[i][0] === 'result') ? 'on' : '') + '" onclick="nav(\'' + NAV[i][0] + '\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + NAV[i][2] + '"/></svg>' + NAV[i][1] + '</button>';
   $('navIn').innerHTML = h; $('nav').hidden = false; dock('');
   ({ home: vHome, essay: vEssay, result: vResult, photo: vPhoto, roster: vRoster, queue: vQueue, form: vForm, score: vScore })[V.page]();
@@ -498,7 +498,7 @@ function saveAB(b) { hold(b, true); api('saveTeams', { teams: AB, nums: NM }).th
 function start() {
   api('boot').then(function (r) { D = r; render(); }).catch(function (e) {
     var reg = /登録/.test(e.message);
-    $('main').innerHTML = '<div class="card center"><p><b>' + esc(e.message) + '</b></p>' + (reg ? '<a class="btn btn-primary" href="' + PORTAL + '">指導者ポータルを開く</a>' : '<button class="btn btn-primary" onclick="location.reload()">もう一度開く</button>') + '</div>';
+    $('main').innerHTML = '<div class="card center"><p><b>' + esc(e.message) + '</b></p>' + (reg ? '<a class="btn btn-primary" href="' + PORTAL + '">ICGRスタッフを開く</a>' : '<button class="btn btn-primary" onclick="location.reload()">もう一度開く</button>') + '</div>';
   });
 }
 start();

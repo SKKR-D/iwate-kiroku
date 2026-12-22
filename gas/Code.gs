@@ -130,10 +130,10 @@ function sha256(s) {
   return hex;
 }
 function auth(key) {
-  if (!key) fail('この端末はまだ登録されていません。指導者ポータルで登録してから開いてください。');
+  if (!key) fail('この端末はまだ登録されていません。「ICGRスタッフ」で登録してから開いてください。');
   var h = sha256(key), devs = sysTable_('端末'), dev = null, st = null, i;
   for (i = 0; i < devs.length; i++) if (devs[i]['端末キー'] === h) { dev = devs[i]; break; }
-  if (!dev || dev['状態'] !== '有効') fail('この端末の登録が解除されています。指導者ポータルで、もう一度登録してください。');
+  if (!dev || dev['状態'] !== '有効') fail('この端末の登録が解除されています。「ICGRスタッフ」で、もう一度登録してください。');
   if (dev['種別'] !== 'スタッフ') fail('このページはスタッフだけが使えます。');
   var rows = sysTable_('スタッフ');
   for (i = 0; i < rows.length; i++) if (rows[i]['スタッフID'] === dev['持ち主ID']) { st = rows[i]; break; }
