@@ -59,6 +59,23 @@ function linkEvents() {
   Logger.log(n + '件を結び付けました');
   return n;
 }
+// 点検：つながりを確かめて件数だけをログに出す（エディタから実行）
+function check() {
+  var u = { id: '', name: '点検', admin: false }, b = boot(u), i, st = sysTable_('スタッフ'), dv = sysTable_('端末'), n = 0, m = 0;
+  for (i = 0; i < st.length; i++) if (st[i]['状態'] !== '停止') n++;
+  for (i = 0; i < dv.length; i++) if (dv[i]['種別'] === 'スタッフ' && dv[i]['状態'] === '有効') m++;
+  Logger.log('選手 ' + b.players.length + '人、行事 ' + b.events.length + '件、作文 ' + b.essays.length + '枚、結果 ' + b.results.length + '件');
+  Logger.log('連絡システム：使えるスタッフ ' + n + '人、登録済みの端末 ' + m + '台');
+  for (i = 0; i < b.events.length; i++) {
+    var e = b.events[i], ev = findBy('行事', '行事ID', e.id), sys = sysTable_('大会'), hit = '（なし）';
+    for (var j = 0; j < sys.length; j++) if (sys[j]['大会ID'] === ev['連絡システムの大会ID']) hit = sys[j]['大会名'];
+    Logger.log(e.name + ' → ' + hit + '：写真 ' + listPhotos(u, { ev: e.id }).photos.length + '枚、スコア ' + listScores(u, { ev: e.id }).matches.length + '試合');
+  }
+  var f = DriveApp.getFolderById(setting('保存フォルダID')).createFile(Utilities.newBlob([1, 2, 3], 'image/jpeg', '点検.jpg')), ok = b64_(f.getId()) === 'AQID';
+  f.setTrashed(true);
+  Logger.log('保存先への書き込みと読み出し：' + (ok ? 'できました' : 'できません'));
+  try { auth('x'); Logger.log('本人確認：異常'); } catch (err) { Logger.log('知らない端末：断りました'); }
+}
 function rowObj_(name, vals) { var o = {}; for (var i = 0; i < vals.length; i++) o[SHEETS[name][i]] = vals[i]; return o; }
 
 /* ================= 入口 ================= */
