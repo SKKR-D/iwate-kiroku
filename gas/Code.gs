@@ -15,6 +15,7 @@ var SHEETS = {
   '作文': ['作文ID', '行事ID', '選手ID', '本文ファイルID', '題名ファイルID', '氏名欄ファイルID', '縮小版ファイルID', '入れ方', '注意', '状態', '登録日時', '登録者'],
   '結果': ['結果ID', '行事ID', '性別', '種類', '見出し', 'スコア', 'データ', '並び順', '状態', '更新日時', '更新者'],
   '写真選び': ['行事ID', '扉', '様子', '更新日時', '更新者'],
+  '冊子': ['項目', 'データ', '更新日時', '更新者'],
   'ログ': ['日時', '利用者', '処理', '対象', '内容']
 };
 var DEFAULT_SETTINGS = [
@@ -98,8 +99,8 @@ function doPost(e) {
 function out(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }
 function fail(msg) { var e = new Error(msg); e.userFacing = true; throw e; }
 
-var READS = { boot: boot, essayThumbs: essayThumbs, essayImage: essayImage, listScores: listScores, listPhotos: listPhotos, photoThumbs: photoThumbs, getPhoto: getPhoto };
-var WRITES = { saveEssay: saveEssay, moveEssay: moveEssay, deleteEssay: deleteEssay, saveTeams: saveTeams, saveResult: saveResult, deleteResult: deleteResult, savePhotoPick: savePhotoPick };
+var READS = { boot: boot, essayThumbs: essayThumbs, essayImage: essayImage, listScores: listScores, listPhotos: listPhotos, photoThumbs: photoThumbs, getPhoto: getPhoto, bookData: bookData, getTsushin: getTsushin, getInsert: getInsert };
+var WRITES = { saveEssay: saveEssay, moveEssay: moveEssay, deleteEssay: deleteEssay, saveTeams: saveTeams, saveResult: saveResult, deleteResult: deleteResult, savePhotoPick: savePhotoPick, saveBook: saveBook, saveAbsent: saveAbsent, saveInsert: saveInsert, deleteInsert: deleteInsert };
 function route(req) {
   var act = String(req.action || ''), d = req.data || {}, u = auth(req.key);
   if (READS.hasOwnProperty(act)) return READS[act](u, d);
@@ -143,7 +144,7 @@ function auth(key) {
 
 /* ================= まとめて読む ================= */
 function boot(u) {
-  var evs = readTable('行事'), pl = readTable('選手'), es = readTable('作文'), rs = readTable('結果'), pk = readTable('写真選び'), i, o = { me: { name: u.name, admin: u.admin }, today: nowStr().slice(0, 10), year: setting('年度'), events: [], players: [], essays: [], results: [], picks: {} };
+  var evs = readTable('行事'), pl = readTable('選手'), es = readTable('作文'), rs = readTable('結果'), pk = readTable('写真選び'), i, o = { me: { name: u.name, admin: u.admin }, today: nowStr().slice(0, 10), year: setting('年度'), events: [], players: [], essays: [], results: [], picks: {}, absent: bookItem_('欠席').data || {} };
   for (i = 0; i < evs.length; i++) o.events.push({ id: evs[i]['行事ID'], no: evs[i]['用紙番号'], name: evs[i]['行事名'], title: evs[i]['作文の題'], days: evs[i]['期日'], start: evs[i]['開始日'], end: evs[i]['終了日'], place: evs[i]['会場'], target: evs[i]['対象'], order: +evs[i]['並び順'], linked: !!evs[i]['連絡システムの大会ID'] });
   o.events.sort(function (a, b) { return a.order - b.order; });
   for (i = 0; i < pl.length; i++) o.players.push({ id: pl[i]['選手ID'], sex: pl[i]['性別'], no: +pl[i]['番号'], name: pl[i]['氏名'], call: pl[i]['呼び名'], grade: pl[i]['学年'], team: pl[i]['所属'], ab: pl[i]['チーム'], num: +pl[i]['ナンバー'] || 0 });
@@ -280,6 +281,75 @@ function listScores(u, d) {
   }
   o.sort(function (a, b) { return a.at < b.at ? -1 : (a.at > b.at ? 1 : 0); });
   return { off: false, matches: o };
+}
+/* ================= 冊子 ================= */
+// 冊子シート：項目ごとに１行。データはJSON
+var BOOK_ITEMS = { '表紙': 1, '選手団': 1, '日程': 1, '行事': 1, '結び': 1, '協賛': 1, '歴代男子': 1, '歴代女子': 1 };
+function bookItem_(k) { var r = findBy('冊子', '項目', k), d = null; if (r) try { d = JSON.parse(r['データ'] || 'null'); } catch (e) { d = null; } return { data: d, rev: r ? r['更新日時'] : '', by: r ? r['更新者'] : '' }; }
+function putBook_(u, k, d) {
+  var json = JSON.stringify(d); if (json.length > 48000) fail('文字が多すぎて保存できません。');
+  var f = { '項目': k, 'データ': json, '更新日時': stamp_(), '更新者': u.name }, r = findBy('冊子', '項目', k);
+  if (r) updateRow('冊子', r._row, f); else appendRow('冊子', f);
+  return bookItem_(k);
+}
+function bookData(u) {
+  var o = { items: {}, inserts: [], tsushin: tsushin_() }, k, ins = bookItem_('寄せ書き').data || {};
+  for (k in BOOK_ITEMS) o.items[k] = bookItem_(k);
+  for (k in ins) if (ins[k]) o.inserts.push(k);
+  return o;
+}
+function saveBook(u, d) {
+  if (!BOOK_ITEMS.hasOwnProperty(d.item)) fail('この項目は保存できません。');
+  var now = bookItem_(d.item);
+  if (now.rev !== (d.rev || '')) fail('この項目は、' + (now.by || 'ほかの人') + 'さんが先に直しています。画面を開き直して、もう一度入れてください。');
+  log_(u.name, '冊子の文字を直した', d.item, '');
+  return putBook_(u, d.item, d.data);
+}
+function saveAbsent(u, d) {
+  if (!findBy('行事', '行事ID', d.ev) || !findBy('選手', '選手ID', d.pl)) fail('行事か選手が見つかりません。画面を開き直してください。');
+  var a = bookItem_('欠席').data || {}, l = a[d.ev] || [], o = [], i;
+  for (i = 0; i < l.length; i++) if (l[i] !== d.pl) o.push(l[i]);
+  if (d.on) o.push(d.pl);
+  a[d.ev] = o; putBook_(u, '欠席', a);
+  return { absent: a };
+}
+// 連絡システムの選抜通信（読むだけ）
+function tsushin_() {
+  var rows = sysTable_('資料'), o = [], i, m;
+  for (i = 0; i < rows.length; i++) if (rows[i]['分類'] === '通信' && rows[i]['ファイルID'] && rows[i]['状態'] === '公開') { m = /(\d+)\D*$/.exec(rows[i]['題名']); o.push({ id: rows[i]['資料ID'], title: rows[i]['題名'], no: m ? +m[1] : 0 }); }
+  return o.sort(function (a, b) { return a.no - b.no || (a.title < b.title ? -1 : 1); });
+}
+function getTsushin(u, d) {
+  var rows = sysTable_('資料');
+  for (var i = 0; i < rows.length; i++) if (rows[i]['資料ID'] === d.id && rows[i]['分類'] === '通信') { var b = b64_(rows[i]['ファイルID']); if (b) return { base64: b }; }
+  fail('この通信のPDFを開けませんでした。連絡システムの資料を確かめてください。');
+}
+// 差し込む画像：寄せ書き（行事と男女ごとに１枚）と、協賛のロゴ・広告
+function saveInsert(u, d) {
+  var ad = d.ad ? String(d.ad) : '', ev = ad ? null : findBy('行事', '行事ID', d.ev);
+  if (ad ? !/^\d{5,20}$/.test(ad) : (!ev || (d.sex !== '男子' && d.sex !== '女子'))) fail('入れる場所が正しくありません。画面を開き直してください。');
+  if (!d.image) fail('画像が空でした。もう一度入れてください。');
+  var a = bookItem_('寄せ書き').data || {}, k = ad ? 'AD' + ad : d.ev + d.sex, folder = folderIn_(DriveApp.getFolderById(setting('保存フォルダID')), ad ? '協賛' : '寄せ書き');
+  var name = (ad ? String(d.name || '協賛').replace(/[\\\/:*?"<>|]/g, '') : ev['行事名'] + '_' + d.sex) + '_' + newId('Y').slice(-6) + '.jpg';
+  var id = folder.createFile(Utilities.newBlob(Utilities.base64Decode(d.image), 'image/jpeg', name)).getId();
+  if (a[k]) try { DriveApp.getFileById(a[k]).setTrashed(true); } catch (e) { /* なくてよい */ }
+  a[k] = id; putBook_(u, '寄せ書き', a);
+  return { key: k };
+}
+function deleteInsert(u, d) {
+  var a = bookItem_('寄せ書き').data || {};
+  if (a[d.key]) { try { DriveApp.getFileById(a[d.key]).setTrashed(true); } catch (e) { /* なくてよい */ } delete a[d.key]; putBook_(u, '寄せ書き', a); }
+  return { deleted: true };
+}
+function getInsert(u, d) { var a = bookItem_('寄せ書き').data || {}, b = a.hasOwnProperty(d.key) ? b64_(a[d.key]) : ''; if (!b) fail('寄せ書きが見つかりません。'); return { base64: b }; }
+// 初めの中身を入れる：シートと同じフォルダの「冊子の固定データ.json」を読み、まだない項目だけ入れる（エディタから実行）
+function importBook() {
+  setup();
+  var it = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId()).getParents().next().getFilesByName('冊子の固定データ.json');
+  if (!it.hasNext()) throw new Error('「冊子の固定データ.json」がありません。');
+  var o = JSON.parse(it.next().getBlob().getDataAsString('UTF-8')), k, n = [];
+  for (k in o) if (BOOK_ITEMS.hasOwnProperty(k) && !findBy('冊子', '項目', k)) { putBook_({ name: '初めの設定' }, k, o[k]); n.push(k); }
+  Logger.log('入れた項目：' + (n.join('、') || 'なし（すべて入っています）'));
 }
 function stamp_() { return nowStr() + '.' + String(new Date().getTime() % 1000); }
 
