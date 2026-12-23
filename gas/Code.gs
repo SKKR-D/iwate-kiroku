@@ -257,19 +257,56 @@ function deleteResult(u, d) {
   if (r && r['状態'] !== '削除') { updateRow('結果', r._row, { '状態': '削除', '更新日時': stamp_(), '更新者': u.name }); log_(u.name, '結果の削除', d.id, r['見出し']); }
   return { deleted: true };
 }
-// スコアシステムで記録した試合（行事の期間に入る分）。入力中のものは出さない
+// スコアシステムの試合を、どの行事の分かで分ける。
+//  大会の期間が行事の期間に収まる → その行事。練習試合として登録された、行事に入らない大会 → 練習試合の記録（冊子で勝敗だけ載せる）。
+//  大会が分からない試合・期間がずれた公式戦 → 試合の日付で決める。入力中の試合と、選抜どうし（チーム内）の試合は数えない。
+function scoreMatches_() {
+  var B = 'スコアシステムのシートID', evs = readTable('行事'), ts = extTable_(B, '大会'), ms = extTable_(B, '試合'), sp = extTable_(B, '選手'), by = {}, tour = {}, o = [], i, j;
+  var day = function (s) { return String(s || '').replace(/-/g, '/'); };
+  for (i = 0; i < sp.length; i++) by[sp[i]['選手ID']] = sp[i];
+  for (i = 0; i < ts.length; i++) {
+    var a = day(ts[i]['開始日']), t = { id: ts[i]['大会ID'], name: ts[i]['大会名'], start: a, end: day(ts[i]['終了日']) || a, place: ts[i]['会場'] || '', ev: '', prac: false };
+    for (j = 0; j < evs.length; j++) if (a && evs[j]['開始日'] <= t.start && t.end <= evs[j]['終了日']) t.ev = evs[j]['行事ID'];
+    t.prac = !!a && !t.ev && ts[i]['種別'] === '練習試合'; tour[t.id] = t;
+  }
+  for (i = 0; i < ms.length; i++) {
+    var m = ms[i], date = day(m['日付']), c = /^(\d+)\s*[-－]\s*(\d+)$/.exec(m['ゲームカウント']), op = by[m['相A_選手ID']];
+    if (m['状態'] === '入力中' || !c || (op && op['区分'] === '選抜')) continue;
+    var x = { m: m, date: date, a: +c[1], b: +c[2], stop: m['結果'] !== '勝' && m['結果'] !== '敗', tour: tour[m['大会ID']] || null, ev: '' };
+    if (x.tour && (x.tour.ev || x.tour.prac)) x.ev = x.tour.ev;
+    else for (j = 0; j < evs.length; j++) if (evs[j]['開始日'] <= date && date <= evs[j]['終了日']) x.ev = evs[j]['行事ID'];
+    o.push(x);
+  }
+  return { list: o, by: by, tours: tour };
+}
+// 練習試合の記録：大会ごと・男女ごとに、相手チーム別の勝敗を数える（個人名は返さない）
+function practice_() {
+  if (!setting('スコアシステムのシートID')) return [];
+  var s = scoreMatches_(), by = {}, o = [], i, j;
+  for (i = 0; i < s.list.length; i++) {
+    var x = s.list[i], t = x.tour, sex = x.m['性別'];
+    if (!t || !t.prac || (sex !== '男子' && sex !== '女子')) continue;
+    if (!by[t.id]) { by[t.id] = { id: t.id, name: t.name, start: t.start, end: t.end, place: t.place, rec: { '男子': [], '女子': [] } }; o.push(by[t.id]); }
+    var p = s.by[x.m['相A_選手ID']], q = s.by[x.m['相B_選手ID']], club = (p && p['所属']) || (q && q['所属']) || '', l = by[t.id].rec[sex], r = null;
+    for (j = 0; j < l.length; j++) if (l[j].club === club) r = l[j];
+    if (!r) { r = { club: club, w: 0, l: 0, s: 0 }; l.push(r); }
+    if (x.stop) r.s++; else if (x.m['結果'] === '勝') r.w++; else r.l++;
+  }
+  o.sort(function (a, b) { return a.start < b.start ? -1 : (a.start > b.start ? 1 : 0); });
+  return o;
+}
+// 行事に入れる試合の候補
 function listScores(u, d) {
   var ev = findBy('行事', '行事ID', d.ev), o = [], i, k;
   if (!ev) fail('行事が見つかりません。画面を開き直してください。');
   if (!setting('スコアシステムのシートID')) return { off: true, matches: [] };
-  var B = 'スコアシステムのシートID', ms = extTable_(B, '試合'), sp = extTable_(B, '選手'), mine = readTable('選手'), by = {}, name = {};
+  var all = scoreMatches_(), ms = all.list, by = all.by, mine = readTable('選手'), name = {}, other = { '男子': 0, '女子': 0 };
   var flat = function (s) { return String(s || '').replace(/[\s　]/g, ''); };
-  for (i = 0; i < sp.length; i++) by[sp[i]['選手ID']] = sp[i];
   for (i = 0; i < mine.length; i++) name[mine[i]['性別'] + flat(mine[i]['氏名'])] = mine[i]['選手ID'];
   for (i = 0; i < ms.length; i++) {
-    var m = ms[i], date = m['日付'].replace(/-/g, '/'), c = /^(\d+)\s*[-－]\s*(\d+)$/.exec(m['ゲームカウント']);
-    if (m['状態'] === '入力中' || !c || date < ev['開始日'] || date > ev['終了日']) continue;
-    var x = { id: m['試合ID'], date: date, round: m['回戦'], sex: m['性別'], a: +c[1], b: +c[2], goal: Math.ceil((+m['試合形式'] || 5) / 2), p: [], lost: [], op: '', club: '', stop: m['結果'] !== '勝' && m['結果'] !== '敗', at: m['作成日時'] };
+    var y = ms[i], m = y.m;
+    if (y.ev !== ev['行事ID']) { if (ev['開始日'] <= y.date && y.date <= ev['終了日'] && other.hasOwnProperty(m['性別'])) other[m['性別']]++; continue; }
+    var x = { id: m['試合ID'], date: y.date, tour: y.tour ? y.tour.name : '', round: m['回戦'], sex: m['性別'], a: y.a, b: y.b, goal: Math.ceil((+m['試合形式'] || 5) / 2), p: [], lost: [], op: '', club: '', stop: y.stop, at: m['作成日時'] };
     var ours = ['自A', '自B'], opps = ['相A', '相B'], ns = [];
     for (k = 0; k < 2; k++) {
       var s = by[m[ours[k] + '_選手ID']], t = by[m[opps[k] + '_選手ID']];
@@ -280,7 +317,7 @@ function listScores(u, d) {
     o.push(x);
   }
   o.sort(function (a, b) { return a.at < b.at ? -1 : (a.at > b.at ? 1 : 0); });
-  return { off: false, matches: o };
+  return { off: false, matches: o, other: other };
 }
 /* ================= 冊子 ================= */
 // 冊子シート：項目ごとに１行。データはJSON
@@ -296,6 +333,7 @@ function bookData(u) {
   var o = { items: {}, inserts: [], tsushin: tsushin_() }, k, ins = bookItem_('寄せ書き').data || {};
   for (k in BOOK_ITEMS) o.items[k] = bookItem_(k);
   for (k in ins) if (ins[k]) o.inserts.push(k);
+  try { o.practice = practice_(); } catch (e) { o.practice = []; o.practiceErr = true; } // スコアシステムが読めなくても、冊子は開けるようにする
   return o;
 }
 function saveBook(u, d) {
