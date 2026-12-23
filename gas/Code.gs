@@ -144,12 +144,13 @@ function auth(key) {
 
 /* ================= まとめて読む ================= */
 function boot(u) {
-  var evs = readTable('行事'), pl = readTable('選手'), es = readTable('作文'), rs = readTable('結果'), pk = readTable('写真選び'), i, o = { me: { name: u.name, admin: u.admin }, today: nowStr().slice(0, 10), year: setting('年度'), events: [], players: [], essays: [], results: [], picks: {}, absent: bookItem_('欠席').data || {} };
+  var evs = readTable('行事'), pl = readTable('選手'), es = readTable('作文'), rs = readTable('結果'), pk = readTable('写真選び'), i, o = { yose: [], me: { name: u.name, admin: u.admin }, today: nowStr().slice(0, 10), year: setting('年度'), events: [], players: [], essays: [], results: [], picks: {}, absent: bookItem_('欠席').data || {} };
   for (i = 0; i < evs.length; i++) o.events.push({ id: evs[i]['行事ID'], no: evs[i]['用紙番号'], name: evs[i]['行事名'], title: evs[i]['作文の題'], days: evs[i]['期日'], start: evs[i]['開始日'], end: evs[i]['終了日'], place: evs[i]['会場'], target: evs[i]['対象'], order: +evs[i]['並び順'], linked: !!evs[i]['連絡システムの大会ID'] });
   o.events.sort(function (a, b) { return a.order - b.order; });
   for (i = 0; i < pl.length; i++) o.players.push({ id: pl[i]['選手ID'], sex: pl[i]['性別'], no: +pl[i]['番号'], name: pl[i]['氏名'], call: pl[i]['呼び名'], grade: pl[i]['学年'], team: pl[i]['所属'], ab: pl[i]['チーム'], num: +pl[i]['ナンバー'] || 0 });
   for (i = 0; i < es.length; i++) if (es[i]['状態'] !== '削除') o.essays.push(essayOut_(es[i]));
   for (i = 0; i < rs.length; i++) if (rs[i]['状態'] !== '削除') o.results.push(resultOut_(rs[i]));
+  var ys = bookItem_('寄せ書き').data || {}; for (var y in ys) if (ys[y] && y.indexOf('AD')) o.yose.push(y);
   for (i = 0; i < pk.length; i++) o.picks[pk[i]['行事ID']] = { cover: list_(pk[i]['扉']), scene: list_(pk[i]['様子']) };
   return o;
 }
@@ -363,8 +364,9 @@ function getTsushin(u, d) {
   fail('この通信のPDFを開けませんでした。連絡システムの資料を確かめてください。');
 }
 // 差し込む画像：寄せ書き（行事と男女ごとに１枚）と、協賛のロゴ・広告
+var YOSE_ONLY = { K05: 'スマイルプロジェクト', K08: '３月20日の練習会' }; // 作文はなく、寄せ書きだけの行事
 function saveInsert(u, d) {
-  var ad = d.ad ? String(d.ad) : '', ev = ad ? null : findBy('行事', '行事ID', d.ev);
+  var ad = d.ad ? String(d.ad) : '', ev = ad ? null : (YOSE_ONLY.hasOwnProperty(d.ev) ? { '行事名': YOSE_ONLY[d.ev] } : findBy('行事', '行事ID', d.ev));
   if (ad ? !/^\d{5,20}$/.test(ad) : (!ev || (d.sex !== '男子' && d.sex !== '女子'))) fail('入れる場所が正しくありません。画面を開き直してください。');
   if (!d.image) fail('画像が空でした。もう一度入れてください。');
   var a = bookItem_('寄せ書き').data || {}, k = ad ? 'AD' + ad : d.ev + d.sex, folder = folderIn_(DriveApp.getFolderById(setting('保存フォルダID')), ad ? '協賛' : '寄せ書き');
@@ -388,6 +390,17 @@ function importBook() {
   var o = JSON.parse(it.next().getBlob().getDataAsString('UTF-8')), k, n = [];
   for (k in o) if (BOOK_ITEMS.hasOwnProperty(k) && !findBy('冊子', '項目', k)) { putBook_({ name: '初めの設定' }, k, o[k]); n.push(k); }
   Logger.log('入れた項目：' + (n.join('、') || 'なし（すべて入っています）'));
+}
+// 協賛企業を初めに入れる：「協賛の初期データ.json」（会社名・ロゴ・表紙の文）を読む。会社がもう入っているときは何もしない（エディタから実行）
+function importSponsors() {
+  var it = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId()).getParents().next().getFilesByName('協賛の初期データ.json'), u = { name: '初めの設定' }, i;
+  if (!it.hasNext()) throw new Error('「協賛の初期データ.json」がありません。');
+  var o = JSON.parse(it.next().getBlob().getDataAsString('UTF-8')), s = bookItem_('協賛').data || { title: '協賛企業のご紹介', lead: '', rows: [] }, c = bookItem_('表紙').data || {}, t = new Date().getTime();
+  if (!c.cs) { c.cs = o.cs; putBook_(u, '表紙', c); Logger.log('表紙と裏表紙の文を入れました'); }
+  if ((s.rows || []).length) { Logger.log('会社はもう入っています'); return; }
+  s.rows = [];
+  for (i = 0; i < o.rows.length; i++) { saveInsert(u, { ad: String(t + i), name: o.rows[i].name, image: o.rows[i].image }); s.rows.push([o.rows[i].name, o.rows[i].type, '', '', String(t + i)]); }
+  putBook_(u, '協賛', s); Logger.log('入れた会社：' + s.rows.length + '社');
 }
 function stamp_() { return nowStr() + '.' + String(new Date().getTime() % 1000); }
 
