@@ -416,10 +416,11 @@ function vScore() {
   if (s.err) { $('main').innerHTML = h + '<div class="card center"><p><b>' + esc(s.err) + '</b></p><button class="btn btn-primary" onclick="loadScores(V.ev,true);render()">もう一度見る</button></div>'; return; }
   var l = scList(), rest = l.filter(function (m) { return !scDone(m); }); done = l.filter(scDone);
   h += '<p class="lead">入れ先を選ぶと、入力の画面に写ります。確かめてから保存してください。</p>';
+  if (s.other && s.other[V.sex]) h += '<p class="muted small">同じ日の練習試合など' + zen(s.other[V.sex]) + '試合は、ここには出していません。練習試合は、冊子の「練習試合の記録」に勝敗の数だけが入ります。</p>';
   if (!rest.length) h += '<p class="empty card">' + (l.length ? 'すべて入っています' : 'この行事の日に記録した試合はありません') + '</p>';
   scGroups(rest).forEach(function (g) {
     var m = g[0], ids = g.map(function (x) { return x.id; }).join(), lost = [].concat.apply([], g.map(function (x) { return x.lost; }));
-    h += '<div class="card"><div class="res-head"><h3>' + esc((m.round ? m.round + '　' : '') + '対 ' + (m.club || '（相手チーム名なし）')) + '</h3><span class="muted small">' + esc(md(m.date)) + '</span></div>' + rows(g.map(scRow), true) +
+    h += '<div class="card"><div class="res-head"><h3>' + esc((m.round ? m.round + '　' : '') + '対 ' + (m.club || '（相手チーム名なし）')) + '</h3><span class="muted small">' + esc((m.tour ? m.tour + '　' : '') + md(m.date)) + '</span></div>' + rows(g.map(scRow), true) +
       (lost.length ? '<p class="err">名簿にいない選手がいます：' + esc(lost.join('、')) + '</p>' : '') + (g.some(function (x) { return x.stop; }) ? '<p><span class="chip chip-warn">打ち切りの試合があります</span></p>' : '') +
       '<div class="btn-row" style="margin-top:12px"><button class="btn ' + (g.length > 1 ? 'btn-primary' : 'btn-ghost') + '" onclick="takeTeam(\'' + ids + '\')">団体戦に入れる</button>' + (g.length > 1 ? '<button class="btn btn-ghost" onclick="splitSc(\'' + ids + '\')">１試合ずつ分ける</button>' : '<button class="btn btn-ghost" onclick="takeSolo(\'' + ids + '\')">個人戦に入れる</button>') + '</div></div>';
   });

@@ -3,7 +3,7 @@
 var B = null, BP = [], ROOT = null, IMG = {}, BSEL = '', FONT_OK = false;
 var FONTS = 'https://fonts.googleapis.com/css2?family=BIZ+UDGothic:wght@400;700&text=%EF%BC%90%EF%BC%91%EF%BC%92%EF%BC%93%EF%BC%94%EF%BC%95%EF%BC%96%EF%BC%97%EF%BC%98%EF%BC%99&display=block';
 var FONTS2 = 'https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=BIZ+UDPMincho:wght@400;700&display=block';
-var BSTYLE = typeof BOOK_CSS === 'undefined' ? 'book.css?v=1222d' : BOOK_CSS;
+var BSTYLE = typeof BOOK_CSS === 'undefined' ? 'book.css?v=1223' : BOOK_CSS;
 
 function loadBook(force) {
   if (B && !force) return Promise.resolve();
@@ -106,10 +106,10 @@ function plan() {
   var tocPage = add({ cls: 'tocp', key: 'toc' });
   add({ html: fit(rosterPage()), go: "editBook('選手団')" }); toc('岩手県代表選手団', 0, n, n);
   var walk = add({ go: "editBook('日程')" }); toc((item('表紙').num || '') + (item('表紙').rest || '日間のあゆみ'), 0, n, n);
-  var first = {};
+  var first = {}, pracNo = 0;
   D.events.forEach(function (e) {
     var x = evBook(e), ch = e.name.replace('選抜練習試合', ''), pk = D.picks[e.id] || { cover: [], scene: [] }, past = e.end < D.today, from, sexes = ['男子', '女子'];
-    if (e.id === 'K09') even('都道府県対抗');
+    if (e.id === 'K09') { pracPages().forEach(function (h, i) { add({ html: h, chip: '練習試合' }); if (!i) pracNo = n; }); if (pracNo) toc('練習試合の記録', 2, pracNo, n); even('都道府県対抗'); }
     add({ ch: ch, cls: 'doorp', ev: e.id, html: doorPage(e, x, pk.cover), go: "nav('photo','" + e.id + "')", gal: true }); first[e.id] = from = n;
     var scene = pk.scene.length || x.scene, start = T.length;
     if (scene && e.id === 'K09') add({ ch: ch, ev: e.id, html: scenePage(e, x, pk.scene, true), go: "nav('photo','K09')" });
@@ -149,9 +149,13 @@ function plan() {
   if (sp.length) toc(item('協賛').title || '協賛企業のご紹介', 3, sa, n); else todo.push({ t: '協賛企業の紹介・広告', s: '会社を入れると、最後にページができます。', go: "editBook('協賛')" });
   if (item('結び').text) add({ cls: 'lastp', html: '<div class="last">' + esc(item('結び').text) + '</div>', go: "editBook('結び')" });
   tocPage.html = fit('<h1 class="toch">目次</h1><ol class="toc">' + T.map(function (t) { return '<li class="' + ['l0', 'l1', 'l2', 'l0'][t.lv] + '"><span>' + esc(t.t) + '</span><i></i><b>' + zen(t.a) + (t.b > t.a ? '～' + zen(t.b) : '') + '</b></li>'; }).join('') + '</ol>');
+  (B.practice || []).forEach(function (t) { if (pracNo) first['P' + t.start] = pracNo; });
+  var noClub = 0; (B.practice || []).forEach(function (t) { ['男子', '女子'].forEach(function (s) { t.rec[s].forEach(function (q) { if (!q.club) noClub += q.w + q.l + q.s; }); }); });
+  if (noClub) todo.push({ t: '練習試合の記録で、相手のチーム名がない試合　' + zen(noClub) + '試合', s: 'スコアシステムで相手の選手の所属を入れると、ここも変わります。', late: true });
+  if (B.practiceErr) todo.push({ t: '練習試合の記録を読めませんでした', s: 'スコアシステムにつながりませんでした。画面を開き直してください。', late: true });
   walk.html = fit(walkPage(first));
   if (n % 2) todo.push({ t: '全体が' + zen(n) + 'ページ（奇数）です', s: '製本では、最後に白いページが１枚入ります。' });
-  BP = P; B.todo = todo; B.ch = []; P.forEach(function (p) { if (p.ch && !B.ch.some(function (c) { return c.ch === p.ch; })) B.ch.push({ ch: p.ch, no: p.no }); });
+  BP = P; B.todo = todo; B.ch = []; B.chips = []; P.forEach(function (p) { if (p.ch && !B.ch.some(function (c) { return c.ch === p.ch; })) B.ch.push({ ch: p.ch, no: p.no }); var c = p.chip || p.ch; if (c && !B.chips.some(function (q) { return q.ch === c; })) B.chips.push({ ch: c, no: p.no }); });
   return P;
 }
 function goE(e, s) { return "nav('essay','" + e + "','" + s + "')"; }
@@ -173,9 +177,9 @@ function walkPage(first) {
     return '<div><h3>' + zen(x[1] + 1) + '月</h3><div class="cal">' + s + '</div></div>';
   }).join('') + '</div><p class="leg"><i class="e"></i>大会・遠征　<i class="p"></i>県内の練習会</p><table class="evt"><tr><th>期日</th><th>行事</th><th>会場</th><th>対象</th><th>掲載</th></tr>';
   return h + rows.map(function (r) {
-    var a = ymd(r[0]), b = ymd(r[1]), k = r[7] && first[r[7]], md2 = function (d) { return zen(d.getMonth() + 1) + '/' + zen(d.getDate()); }, day = a ? md2(a) : esc(r[0]), w = a ? W.charAt(a.getDay()) : '';
+    var a = ymd(r[0]), b = ymd(r[1]), k = (r[7] && first[r[7]]) || first['P' + r[0]], md2 = function (d) { return zen(d.getMonth() + 1) + '/' + zen(d.getDate()); }, day = a ? md2(a) : esc(r[0]), w = a ? W.charAt(a.getDay()) : '';
     if (a && b && b > a) { var len = Math.round((b - a) / 86400000); day += (len > 1 ? '～' : '・') + (b.getMonth() === a.getMonth() ? zen(b.getDate()) : md2(b)); w += (len > 1 ? '～' : '') + W.charAt(b.getDay()); }
-    return '<tr class="' + (k ? 'ev' : '') + '"><td class="dt">' + day + '<small>（' + w + '）</small></td><td class="ti"><b>' + esc(r[2]) + '</b>' + (r[3] ? '<span>' + esc(r[3]) + '</span>' : '') + '</td><td class="pl">' + esc(r[4]) + '</td><td class="ta">' + esc(r[5]) + '</td><td class="pg">' + (k ? zen(k) + 'ページ' : '') + '</td></tr>';
+    return '<tr class="' + (r[7] && k ? 'ev' : '') + '"><td class="dt">' + day + '<small>（' + w + '）</small></td><td class="ti"><b>' + esc(r[2]) + '</b>' + (r[3] ? '<span>' + esc(r[3]) + '</span>' : '') + '</td><td class="pl">' + esc(r[4]) + '</td><td class="ta">' + esc(r[5]) + '</td><td class="pg">' + (k ? zen(k) + 'ページ' : '') + '</td></tr>';
   }).join('') + '</table>';
 }
 function reiwa(e) { var y = +e.start.slice(0, 4) - 2018; return '令和' + zen(y) + '年'; }
@@ -254,6 +258,17 @@ function emblemSvg() {
     '<g stroke="#fff" stroke-width="0.45">' + wl + '</g><g stroke="#000" stroke-width="1.2" stroke-linecap="square">' + bl + '</g></svg>';
 }
 function backCover() { return '<section class="page backc"><div class="em1">' + emblemSvg() + '</div><p>' + esc(item('表紙').by || '岩手県中学生ソフトテニス連盟') + '</p></section>'; }
+// 練習試合の記録：スコアシステムの試合から、勝敗の数だけを載せる（相手の個人名とスコアは出さない）
+function pracPages() {
+  var l = B.practice || []; if (!l.length) return [];
+  var wl = function (x) { return zen(x.w) + '勝' + zen(x.l) + '敗' + (x.s ? '（ほかに打ち切り' + zen(x.s) + '）' : ''); };
+  var sum = function (a) { return a.reduce(function (o, x) { o.w += x.w; o.l += x.l; o.s += x.s; return o; }, { w: 0, l: 0, s: 0 }); };
+  return flow(function (n) { return bh('練習試合の記録' + (n ? '（つづき）' : ''), '遠征・大会のほかに行った練習試合') + (n ? '' : '<p class="splead">数字は、ペア（シングルスは選手）ごとの試合数です。</p>'); }, l.map(function (t) {
+    var a = ymd(t.start), b = ymd(t.end), md2 = function (d) { return zen(d.getMonth() + 1) + '月' + zen(d.getDate()) + '日'; }, day = md2(a) + (b > a ? (b - a > 90000000 ? '～' : '・') + (b.getMonth() === a.getMonth() ? zen(b.getDate()) + '日' : md2(b)) : '');
+    return { bar: '<b>' + esc(t.name) + '</b><small style="margin-left:0">' + esc(day + '　' + t.place) + '</small>', cls: 'prac', items: ['男子', '女子'].filter(function (s) { return t.rec[s].length; }).map(function (s) {
+      var x = t.rec[s]; return '<div><h4>' + s + '<span>' + wl(sum(x)) + '</span></h4><table>' + x.map(function (q) { return '<tr><td>' + esc(q.club || 'チーム名なし') + '</td><td class="n">' + wl(q) + '</td></tr>'; }).join('') + '</table></div>'; }) };
+  }));
+}
 // 協賛：広告１ページは１枚で１ページ、ほかは順に詰めて並べる
 function sponsorPages() {
   var x = item('協賛'), rows = (x.rows || []).filter(function (r) { return r[0]; }), logos = [], ads = [], full = [], out = [];
@@ -330,7 +345,7 @@ function vBook() {
   var h = '<div class="card"><div class="res-head"><h2 style="margin:0">全' + zen(BP.length) + 'ページ<span class="small muted">（表紙を除く）</span></h2></div><p class="lead" style="margin:4px 0 12px">材料を入れるたびに、ページ番号と目次も作り直します。</p><div class="btn-row"><button class="btn btn-ghost" onclick="nav(\'words\')">冊子の文字を直す</button><button class="btn btn-primary" onclick="askPrint()">入稿用PDFを作る</button></div></div>';
   if (late.length) h += '<div class="card"><h2>行事が終わっていて、まだの物</h2><ul class="todo">' + late.map(li).join('') + '</ul></div>';
   if (rest.length) h += '<details><summary>これから入れる物・知らせ　' + zen(rest.length) + '件</summary><div><ul class="todo">' + rest.map(li).join('') + '</ul></div></details>';
-  h += '<div class="ev-pick jump"><button onclick="jump(0)">表紙</button><button onclick="jump(1)">目次</button>' + B.ch.map(function (c) { return '<button onclick="jump(' + c.no + ')">' + esc(c.ch) + '</button>'; }).join('') + '</div><div id="bk"></div>';
+  h += '<div class="ev-pick jump"><button onclick="jump(0)">表紙</button><button onclick="jump(1)">目次</button>' + B.chips.map(function (c) { return '<button onclick="jump(' + c.no + ')">' + esc(c.ch) + '</button>'; }).join('') + '</div><div id="bk"></div>';
   $('main').innerHTML = h;
   var host = $('bk'), W = $('main').clientWidth - parseFloat(getComputedStyle($('main')).paddingLeft) * 2, two = W >= 700, w = two ? (W - 2) / 2 : Math.min(W, 520), k = w / (210 * MM);
   ROOT = host.attachShadow({ mode: 'open' });
@@ -349,7 +364,7 @@ function jump(no) { var c = ROOT && ROOT.querySelector('.cell[data-no="' + no + 
 function askPrint() {
   var left = B.todo.filter(function (t) { return t.go; }).length;
   modal('入稿用PDFを作る', (left ? '<p class="banner">まだ入っていない物が' + zen(left) + '件あります。今のままでも、確認用のPDFは作れます。</p>' : '') +
-    '<label class="lbl" for="pr">作る範囲</label><select id="pr"><option value="all">すべて（表紙＋本文＋裏表紙）</option><option value="cover">表紙と裏表紙だけ</option><option value="body">本文だけ</option>' + B.ch.map(function (c, i) { var end = i + 1 < B.ch.length ? B.ch[i + 1].no - 1 : BP.length; return '<option value="' + c.no + '-' + end + '">' + esc(c.ch) + '（' + zen(c.no) + '～' + zen(end) + 'ページ）</option>'; }).join('') + '</select>' +
+    '<label class="lbl" for="pr">作る範囲</label><select id="pr"><option value="all">すべて（表紙＋本文＋裏表紙）</option><option value="cover">表紙と裏表紙だけ</option><option value="body">本文だけ</option>' + B.chips.map(function (c, i) { var end = i + 1 < B.chips.length ? BP.filter(function (p) { return (p.chip || p.ch) === c.ch; }).pop().no : BP.length; return '<option value="' + c.no + '-' + end + '">' + esc(c.ch) + '（' + zen(c.no) + '～' + zen(end) + 'ページ）</option>'; }).join('') + '</select>' +
     '<label class="check"><input type="checkbox" id="pn"> 塗り足しを付ける（印刷所から求められたとき。まわりに３mmずつ）</label>' +
     '<div class="card small" style="margin:8px 0 0"><b>パソコンのChromeで作ってください</b><ol style="margin:6px 0 0;padding-left:1.4em"><li>「印刷の画面へ」を押し、写真の読み込みを待つ</li><li>送信先を「PDFに保存」にする</li><li>「詳細設定」の余白を「なし」にする</li><li>「保存」を押す</li></ol></div>', [{ label: 'やめる' }, { label: '印刷の画面へ', cls: 'btn-primary', fn: startPrint }]);
 }
