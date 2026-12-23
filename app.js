@@ -29,6 +29,18 @@ function act(i) { if (ACTS[i].fn) ACTS[i].fn($('mb' + i)); else closeModal(); }
 function hold(btn, on, label) { if (!btn) return; if (on) { btn.setAttribute('data-l', btn.textContent); btn.textContent = label || '保存中…'; btn.disabled = true; } else { btn.disabled = false; btn.textContent = btn.getAttribute('data-l'); } }
 
 function ev(id) { for (var i = 0; i < D.events.length; i++) if (D.events[i].id === id) return D.events[i]; return null; }
+// 寄せ書きを書く行事（男女１枚ずつ）。05と08は作文がなく、冊子では「練習会」にまとめる
+var YOSE = [{ id: 'K02', no: '02', name: '四県対抗', n: 12 }, { id: 'K03', no: '03', name: '北東北三県選抜練習試合', n: 8 }, { id: 'K04', no: '04', name: '北海道遠征', n: 8 }, { id: 'K05', no: '05', name: 'スマイルプロジェクト', n: 12, start: '2027/02/13', end: '2027/02/14' }, { id: 'K06', no: '06', name: '東北六県対抗', n: 8 }, { id: 'K08', no: '08', name: '３月20日の練習会', n: 12, start: '2027/03/20', end: '2027/03/20' }];
+function yoseBy(k, v) { return YOSE.filter(function (y) { return y[k] === v; })[0] || null; }
+function hasYose(k) { return (D.yose || []).indexOf(k) >= 0; }
+function setYose(k, on) { D.yose = (D.yose || []).filter(function (x) { return x !== k; }); if (on) D.yose.push(k); if (B) B.inserts = B.inserts.filter(function (x) { return x !== k; }).concat(on ? [k] : []); if (typeof IMG !== 'undefined') delete IMG['Y' + k]; }
+function yoseList() {
+  return '<h2>寄せ書き</h2><p class="small muted">専用の用紙なら、作文の束に混ぜて入れても、行事と男女を見分けます。</p><div class="card">' + YOSE.map(function (y) { return '<div class="prog" style="cursor:default"><b style="flex:1 1 auto;min-width:0">' + esc(y.name) + '</b><span class="nb">' + ['男子', '女子'].map(function (s) { return hasYose(y.id + s) ? '<button class="chip chip-ok" style="border:0;cursor:pointer" onclick="openYose(\'' + y.id + '\',\'' + s + '\')">' + s + '　見る</button>' : '<span class="muted small">' + s + '　まだ</span>'; }).join('　') + '</span></div>'; }).join('') + '</div>';
+}
+function openYose(id, s) {
+  var k = id + s; modal('寄せ書き　' + yoseBy('id', id).name + '　' + s, '<div class="full" id="full"><p class="muted">読み込んでいます…</p></div>', [{ label: '削除する', cls: 'btn-danger', fn: function (b) { modal('この寄せ書きを削除しますか', '<p>冊子のページもなくなります。もう一度使うときは、紙から入れ直します。</p>', [{ label: 'やめる' }, { label: '削除する', cls: 'btn-danger', fn: function (b2) { hold(b2, true); api('deleteInsert', { key: k }).then(function () { setYose(k, false); closeModal(); render(); toast('削除しました'); }).catch(function (e) { hold(b2, false); oops(e); }); } }]); } }, { label: '閉じる', cls: 'btn-primary' }], true);
+  api('getInsert', { key: k }).then(function (r) { if ($('full')) $('full').innerHTML = '<img alt="" src="data:image/jpeg;base64,' + r.base64 + '">'; }).catch(function (e) { if ($('full')) $('full').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+}
 function evByNo(no) { for (var i = 0; i < D.events.length; i++) if (D.events[i].no === no) return D.events[i]; return null; }
 function pl(id) { for (var i = 0; i < D.players.length; i++) if (D.players[i].id === id) return D.players[i]; return null; }
 function teamsSet(sex) { for (var i = 0; i < D.players.length; i++) if (D.players[i].sex === sex && D.players[i].ab) return true; return false; }
@@ -80,6 +92,8 @@ function vHome() {
       line('result', e.id, '結果', rm + rf ? '男子 ' + zen(rm) + '件　女子 ' + zen(rf) + '件' : '<span class="muted">まだ入っていません</span>') +
       line('photo', e.id, '写真', k.cover.length + k.scene.length ? '扉 ' + zen(k.cover.length) + '枚　様子 ' + zen(k.scene.length) + '枚' : '<span class="muted">まだ選んでいません</span>') + '</div>';
   }
+  var yc = function (s) { return zen(YOSE.filter(function (y) { return hasYose(y.id + s); }).length) + '／' + zen(YOSE.length) + '回'; };
+  h += '<div class="card"><h2>寄せ書き</h2>' + line('essay', '', '寄せ書き', '<span class="nb">男子 ' + yc('男子') + '</span>　<span class="nb">女子 ' + yc('女子') + '</span>') + '</div>';
   $('main').innerHTML = h + '</div>';
 }
 function line(p, e, t, v) { return '<button class="prog" onclick="nav(\'' + p + '\',\'' + e + '\')"><b>' + t + '</b><span class="v">' + v + '</span><i>開く</i></button>'; }
@@ -98,8 +112,8 @@ function vEssay() {
     h += '<button class="sheet" onclick="openEssay(\'' + c.id + '\')"><div class="im" id="t_' + c.id + '">' + (TH[c.id] ? '<img alt="" src="' + TH[c.id] + '">' : '<span>読み込み中</span>') + '</div><span class="nm">' + esc(m[i].name) + '</span>' + (c.warn ? '<span class="chip chip-warn">' + esc(c.warn) + '</span>' : '') + '</button>';
   }
   h += '</div>'; if (off.length) h += '<h3>参加しなかった選手</h3><div class="chips">' + off.map(function (p) { return '<button class="chipbtn" onclick="askAbsent(\'' + p.id + '\',false)">' + esc(p.name) + '</button>'; }).join('') + '</div>';
-  $('main').innerHTML = h;
-  dock('<button class="btn btn-primary btn-block" onclick="pick()">作文を入れる（PDF・写真）</button>');
+  $('main').innerHTML = h + yoseList();
+  dock('<button class="btn btn-primary btn-block" onclick="pick()">作文・寄せ書きを入れる（PDF・写真）</button>');
   loadThumbs('essayThumbs', ids, function (id) { return $('t_' + id); });
 }
 function askAbsent(id, on) {
@@ -194,6 +208,11 @@ function addPage(c, from, via) {
 function take(it, r, c) {
   if (!r.ok) { it.fail = r.reason; it.canvas = c; it.qr = r.qr; return; }
   it.fail = ''; it.canvas = null; it.img = r; it.warn = r.warn.slice();
+  if (r.yose) {
+    var y = yoseBy('no', r.qr.no); if (!y) { it.fail = 'この寄せ書きの行事が分かりません。'; it.dead = true; return; }
+    if (r.qr.year !== D.year) it.warn.push('別の年度の用紙です');
+    it.yose = true; it.ev = y.id; it.sex = r.yose.sex; return;
+  }
   var e = r.qr ? evByNo(r.qr.no) : null;
   if (r.qr && r.qr.year !== D.year) it.warn.push('別の年度の用紙です');
   if (!e) it.warn.push('行事が読めませんでした。行事を確かめてください');
@@ -226,6 +245,10 @@ function vQueue() {
   for (i = 0; i < Q.length; i++) {
     var q = Q[i]; if (q.saved) continue;
     if (q.fail) { stop++; h += '<div class="q bad"><div class="q-h"><span>' + esc(q.from) + '</span><button class="link" onclick="drop(' + i + ')">この紙を外す</button></div><p><b>' + esc(q.fail) + '</b></p>' + (q.dead ? '' : '<p class="small">紙の四隅が写っているか見てください。撮り直して入れるか、四隅を手で合わせると読み取れます。</p><button class="btn btn-ghost" onclick="corners(' + i + ')">四隅を手で合わせる</button>') + '</div>'; continue; }
+    if (q.yose) {
+      var yd = dupYose(q); if (yd) stop++; else okN++;
+      h += '<div class="q' + (yd ? ' bad' : '') + '"><div class="q-h"><span>' + esc(q.from) + '</span><button class="link" onclick="drop(' + i + ')">この紙を外す</button></div><div class="q-g"><div><img style="width:100%;max-width:220px;border:1px solid var(--line,#ccc)" alt="寄せ書き" src="' + q.img.thumb + '"></div><div><p><b>寄せ書き</b></p><p>' + esc(yoseBy('id', q.ev).name) + '　' + q.sex + '</p>' + (yd ? '<p class="err">同じ行事の寄せ書きが２枚あります。どちらかを外してください</p>' : (hasYose(q.ev + q.sex) ? '<p><span class="chip chip-warn">いま入っている寄せ書きと入れ替えます</span></p>' : '')) + q.warn.map(function (w) { return '<p><span class="chip chip-warn">' + esc(w) + '</span></p>'; }).join('') + '<button class="link" onclick="showQ(' + i + ')">全体を見る</button></div></div></div>'; continue;
+    }
     u = used(q.ev, q); var dup = q.pl && u[q.pl], old = q.pl && essayOf(q.ev, q.pl), bad = !q.pl || dup;
     if (bad) stop++; else okN++;
     h += '<div class="q' + (bad ? ' bad' : '') + '"><div class="q-h"><span>' + esc(q.from) + '</span><button class="link" onclick="drop(' + i + ')">この紙を外す</button></div><div class="q-g"><div><img class="hd" alt="紙に書かれた所属と氏名" src="' + q.img.head + '"><img class="hd" alt="紙に書かれた題名" src="' + q.img.title + '"></div><div>' +
@@ -239,6 +262,7 @@ function vQueue() {
   $('main').innerHTML = h;
   dock(WORK || !live.length ? '' : '<div class="btn-row"><button class="btn btn-ghost" onclick="pick()">紙を足す</button><button class="btn btn-primary" id="saveAll" onclick="saveQ()"' + (okN ? '' : ' disabled') + '>' + (stop && okN ? zen(okN) + '枚だけ保存する' : zen(okN) + '枚を保存する') + '</button></div>');
 }
+function dupYose(q) { return Q.some(function (x) { return x !== q && x.yose && !x.fail && !x.saved && x.ev === q.ev && x.sex === q.sex; }); }
 function setQ(i, k, v) { Q[i][k] = v; if (k === 'pl') Q[i].by = ''; if (k === 'ev' && !Q[i].by) { Q[i].pl = ''; Q[i].pl = nextPlayer(v, ''); } keep(); }
 function drop(i) { Q.splice(i, 1); if (!Q.filter(function (q) { return !q.saved; }).length) { DIRTY = false; Q = []; nav('essay'); } else render(); }
 function reflow(i) {
@@ -249,7 +273,7 @@ function reflow(i) {
   for (j = i + 1; j < Q.length; j++) if (!Q[j].fail && !Q[j].saved && Q[j].ev === e && !Q[j].by) { Q[j].pl = nextPlayer(e, prev); if (Q[j].pl) prev = Q[j].pl; else break; }
   render(); toast('名簿順に並べ直しました');
 }
-function showQ(i) { var r = Q[i].img; modal('読み取った作文', '<div class="full"><img alt="" src="' + r.title + '"><img alt="" src="' + r.head + '"><img alt="" src="' + r.body + '"></div>', [{ label: '閉じる', cls: 'btn-primary' }], true); }
+function showQ(i) { var r = Q[i].img; if (r.page) { modal('読み取った寄せ書き', '<div class="full"><img alt="" src="' + r.page + '"></div>', [{ label: '閉じる', cls: 'btn-primary' }], true); return; } modal('読み取った作文', '<div class="full"><img alt="" src="' + r.title + '"><img alt="" src="' + r.head + '"><img alt="" src="' + r.body + '"></div>', [{ label: '閉じる', cls: 'btn-primary' }], true); }
 var SKIP = 0, CP = null;
 function corners(i) { CP = { i: i, pts: [], src: Q[i].canvas.toDataURL('image/jpeg', .7) }; drawCorners(); }
 function drawCorners() {
@@ -263,20 +287,22 @@ function drawCorners() {
   $('cn').onclick = function (e) { if (CP.pts.length > 3) return; var r = $('cn').getBoundingClientRect(), s = document.querySelector('.modal').scrollTop; CP.pts.push([(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]); drawCorners(); document.querySelector('.modal').scrollTop = s; };
 }
 function saveQ() {
-  var list = Q.filter(function (q) { return !q.saved && !q.fail && q.pl && !used(q.ev, q)[q.pl]; }), olds = list.filter(function (q) { return essayOf(q.ev, q.pl); });
+  var list = Q.filter(function (q) { return !q.saved && !q.fail && (q.yose ? !dupYose(q) : q.pl && !used(q.ev, q)[q.pl]); }), olds = list.filter(function (q) { return q.yose ? hasYose(q.ev + q.sex) : essayOf(q.ev, q.pl); });
   var go = function () {
     closeModal(); var n = 0, b = $('saveAll'); b.disabled = true; $('main').inert = true;
     var step = function () {
-      if (n >= list.length) { $('main').inert = false; var left = Q.filter(function (q) { return !q.saved; }).length; if (!left) { DIRTY = false; Q = []; V.ev = list[0].ev; V.sex = pl(list[0].pl).sex; nav('essay'); } else render(); toast(zen(n) + '枚を保存しました'); return; }
+      if (n >= list.length) { $('main').inert = false; var left = Q.filter(function (q) { return !q.saved; }).length; if (!left) { DIRTY = false; Q = []; var f1 = list.filter(function (q) { return !q.yose; })[0]; if (f1) { V.ev = f1.ev; V.sex = pl(f1.pl).sex; } nav('essay'); } else render(); toast(zen(n) + '枚を保存しました'); return; }
       var q = list[n], raw = function (s) { return s.split(',')[1]; };
+      var bad = function (e) { $('main').inert = false; render(); toast((n ? zen(n) + '枚は保存できました。残りは保存できていません。' : '') + e.message, true); };
       b.textContent = '保存しています　' + zen(n + 1) + '／' + zen(list.length);
+      if (q.yose) { api('saveInsert', { ev: q.ev, sex: q.sex, image: raw(q.img.page) }).then(function (r) { setYose(r.key, true); q.saved = true; n++; step(); }).catch(bad); return; }
       api('saveEssay', { ev: q.ev, pl: q.pl, body: raw(q.img.body), title: raw(q.img.title), head: raw(q.img.head), thumb: raw(q.img.thumb), via: q.via, warn: q.warn.filter(function (w) { return /薄い|書かれて/.test(w); }).join('、'), replace: !!essayOf(q.ev, q.pl) }).then(function (r) {
         D.essays = D.essays.filter(function (x) { return x.id !== r.replaced; }); D.essays.push(r.essay); TH[r.essay.id] = q.img.thumb; q.saved = true; n++; step();
-      }).catch(function (e) { $('main').inert = false; render(); toast((n ? zen(n) + '枚は保存できました。残りは保存できていません。' : '') + e.message, true); });
+      }).catch(bad);
     };
     step();
   };
-  if (olds.length) modal('作文を入れ替えますか', '<p>次の選手は、もう作文が入っています。新しいものに入れ替えます。</p><p><b>' + olds.map(function (q) { return esc(pl(q.pl).name); }).join('、') + '</b></p>', [{ label: 'やめる' }, { label: '入れ替えて保存', cls: 'btn-primary', fn: go }]); else go();
+  if (olds.length) modal('入れ替えますか', '<p>次のものは、もう入っています。新しいものに入れ替えます。</p><p><b>' + olds.map(function (q) { return q.yose ? '寄せ書き ' + esc(yoseBy('id', q.ev).name) + ' ' + q.sex : esc(pl(q.pl).name); }).join('、') + '</b></p>', [{ label: 'やめる' }, { label: '入れ替えて保存', cls: 'btn-primary', fn: go }]); else go();
 }
 
 /* ================= 試合結果 ================= */

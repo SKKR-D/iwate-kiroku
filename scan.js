@@ -1,8 +1,8 @@
 /* 作文用紙の読み取り。用紙の座標はmm、補正後の画像は 10px/mm（約254dpi） ES5 */
 var SCAN_K = 10;
 var SHEET = { marks: [[10, 10], [200, 10], [200, 287], [10, 287]], qr: [[175, 12], [190, 12], [190, 27], [175, 27]],
-  title: [19, 28.3, 191, 40], head: [19, 39.2, 191, 52], body: [18, 52.8, 192, 273] };
-
+  size: [210, 297], title: [19, 28.3, 191, 40], head: [19, 39.2, 191, 52], body: [18, 52.8, 192, 273] };
+var YOSE_SHEET = { size: [257, 182], marks: [[10, 10], [247, 10], [247, 172], [10, 172]], qr: [[224, 8], [239, 8], [239, 23], [224, 23]], box: [13.9, 25.4, 243.1, 168.6] };
 function toGray(cv) {
   var d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cv.width, cv.height).data, n = cv.width * cv.height, g = new Uint8Array(n);
   for (var i = 0, j = 0; i < n; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
@@ -25,10 +25,10 @@ function readQr(im) {
   for (var i = 0; i < n; i++) { a[i * 4] = a[i * 4 + 1] = a[i * 4 + 2] = im.g[i]; a[i * 4 + 3] = 255; }
   var q = jsQR(a, im.w, im.h, { inversionAttempts: 'dontInvert' });
   if (!q) return null;
-  var m = /^KS1;(R\d+);(\d+)(;N)?$/.exec(q.data);
-  if (!m) return null;
+  var m = /^KS1;(R\d+);(\d+)(;N)?$/.exec(q.data), y = /^KS1;(R\d+);Y(\d+);([MF])(\d+)$/.exec(q.data); // Y＝寄せ書き（行事・男女・人数）
+  if (!m && !y) return null;
   var l = q.location;
-  return { year: m[1], no: m[2], num: !!m[3], pts: [l.topLeftCorner, l.topRightCorner, l.bottomRightCorner, l.bottomLeftCorner].map(function (p) { return [p.x / im.k, p.y / im.k]; }) };
+  return { year: (m || y)[1], no: (m || y)[2], num: !!(m && m[3]), yose: y ? { sex: y[3] === 'M' ? '男子' : '女子', n: +y[4] } : null, pts: [l.topLeftCorner, l.topRightCorner, l.bottomRightCorner, l.bottomLeftCorner].map(function (p) { return [p.x / im.k, p.y / im.k]; }) };
 }
 // 黒くて四角い目印の候補（場所ごとの明るさに合わせて白黒に分ける）
 function findSquares(im) {
@@ -78,14 +78,14 @@ function homography(from, to) {
 }
 function apply(H, x, y) { var d = H[6] * x + H[7] * y + 1; return [(H[0] * x + H[1] * y + H[2]) / d, (H[3] * x + H[4] * y + H[5]) / d]; }
 // 二次元コードの位置から目印のありそうな場所を出し、コードの位置がいちばん合う４つの組を選ぶ
-function matchMarks(sq, qr) {
-  var c = [0, 0], i, j, cand = [], best = null, be = 1e9;
+function matchMarks(sq, qr, S) {
+  var qx = (S.qr[0][0] + S.qr[2][0]) / 2, qy = (S.qr[0][1] + S.qr[2][1]) / 2, c = [0, 0], i, j, cand = [], best = null, be = 1e9;
   for (i = 0; i < 4; i++) { c[0] += qr.pts[i][0] / 4; c[1] += qr.pts[i][1] / 4; }
   var ux = [(qr.pts[1][0] - qr.pts[0][0] + qr.pts[2][0] - qr.pts[3][0]) / 30, (qr.pts[1][1] - qr.pts[0][1] + qr.pts[2][1] - qr.pts[3][1]) / 30];
   var uy = [(qr.pts[3][0] - qr.pts[0][0] + qr.pts[2][0] - qr.pts[1][0]) / 30, (qr.pts[3][1] - qr.pts[0][1] + qr.pts[2][1] - qr.pts[1][1]) / 30];
   var ppm = (Math.hypot(ux[0], ux[1]) + Math.hypot(uy[0], uy[1])) / 2;
   for (i = 0; i < 4; i++) {
-    var dx = SHEET.marks[i][0] - 182.5, dy = SHEET.marks[i][1] - 19.5, ex = c[0] + ux[0] * dx + uy[0] * dy, ey = c[1] + ux[1] * dx + uy[1] * dy, far = Math.hypot(dx, dy), l = [];
+    var dx = S.marks[i][0] - qx, dy = S.marks[i][1] - qy, ex = c[0] + ux[0] * dx + uy[0] * dy, ey = c[1] + ux[1] * dx + uy[1] * dy, far = Math.hypot(dx, dy), l = [];
     for (j = 0; j < sq.length; j++) {
       var r = sq[j].size / (4 * ppm), dist = Math.hypot(sq[j].x - ex, sq[j].y - ey) / ppm;
       if (r > 0.45 && r < 2 && dist < 5 + far * 0.45) l.push({ s: sq[j], d: dist });
@@ -97,9 +97,9 @@ function matchMarks(sq, qr) {
   for (var a = 0; a < cand[0].length; a++) for (var b = 0; b < cand[1].length; b++) for (var e = 0; e < cand[2].length; e++) for (var f = 0; f < cand[3].length; f++) {
     var p = [cand[0][a].s, cand[1][b].s, cand[2][e].s, cand[3][f].s];
     if (p[0] === p[1] || p[0] === p[2] || p[0] === p[3] || p[1] === p[2] || p[1] === p[3] || p[2] === p[3]) continue;
-    var pt = p.map(function (s) { return [s.x, s.y]; }), H = homography(SHEET.marks, pt), er = 0;
+    var pt = p.map(function (s) { return [s.x, s.y]; }), H = homography(S.marks, pt), er = 0;
     if (!H) continue;
-    for (j = 0; j < 4; j++) { var t = apply(H, SHEET.qr[j][0], SHEET.qr[j][1]); er = Math.max(er, Math.hypot(t[0] - qr.pts[j][0], t[1] - qr.pts[j][1]) / ppm); }
+    for (j = 0; j < 4; j++) { var t = apply(H, S.qr[j][0], S.qr[j][1]); er = Math.max(er, Math.hypot(t[0] - qr.pts[j][0], t[1] - qr.pts[j][1]) / ppm); }
     if (er < be) { be = er; best = pt; }
   }
   return be < 1.2 ? best : null;
@@ -121,8 +121,8 @@ function cornerMarks(sq, w, h) {
   return q < 1 ? [p[1], p[2], p[3], p[0]] : p;
 }
 // 用紙全体をまっすぐな画像にする（pts＝左上・右上・右下・左下の目印の中心）
-function warpSheet(im, pts) {
-  var W = 210 * SCAN_K, H = 297 * SCAN_K, M = homography(SHEET.marks.map(function (p) { return [p[0] * SCAN_K, p[1] * SCAN_K]; }), pts), o = new Uint8Array(W * H), g = im.g, w = im.w, h = im.h, i = 0;
+function warpSheet(im, pts, S) {
+  var W = S.size[0] * SCAN_K, H = S.size[1] * SCAN_K, M = homography(S.marks.map(function (p) { return [p[0] * SCAN_K, p[1] * SCAN_K]; }), pts), o = new Uint8Array(W * H), g = im.g, w = im.w, h = im.h, i = 0;
   if (!M) return null;
   for (var y = 0; y < H; y++) for (var x = 0; x < W; x++, i++) {
     var d = M[6] * x + M[7] * y + 1, sx = (M[0] * x + M[1] * y + M[2]) / d, sy = (M[3] * x + M[4] * y + M[5]) / d, a = Math.floor(sx), b = Math.floor(sy);
@@ -171,6 +171,18 @@ function inkStats(r, w) {
   for (v = 0; v < 100; v++) { c += hist[v]; if (c >= n * 0.35) break; }
   return { amount: n / all, dark: n > 200 ? v / 100 : 0.5 };
 }
+// 寄せ書きの用紙（B5横）：12人は５×３、８人は３×３のマス。２段目の真ん中は戦績
+function yoseStats(r, w, n) {
+  var K = SCAN_K, c = n === 12 ? 5 : 3, cw = 228 / c, ch = 142 / 3, hd = n === 12 ? 11 : 7, p = (ch - hd) / 6, hist = new Uint32Array(101), k = 0, sum = 0, v, blank = 0;
+  for (var a = 0; a < 3; a++) for (var b = 0; b < c; b++) {
+    if (a === 1 && b > 0 && b < c - 1) continue;
+    var all = 0, ink = 0, x0 = 14.5 + b * cw + 1.5, y0 = 26 + a * ch + hd;
+    for (var ln = 0; ln < 6; ln++) for (var y = Math.round((y0 + ln * p + 1) * K); y < (y0 + (ln + 1) * p - 1) * K; y += 2) for (var x = Math.round(x0 * K); x < (x0 + cw - 3) * K; x += 2) { var t = r[y * w + x]; all++; if (t < 0.9) { hist[Math.floor(t * 100)]++; ink++; } }
+    k += ink; if (ink / all < 0.004) blank++;
+  }
+  for (v = 0; v < 100; v++) { sum += hist[v]; if (sum >= k * 0.35) break; }
+  return { dark: k > 200 ? v / 100 : 0.5, blank: blank };
+}
 // 塗りつぶしたナンバーを読む。だ円の中の黒さを24個で比べ、１つだけ目立つものを選ぶ
 function readMarks(r, w) {
   var K = SCAN_K, l = [], s, i, x, y;
@@ -210,18 +222,26 @@ function blankPage(canvas) {
 }
 // １枚を読む。marks を渡すと、手で合わせた四隅を使う
 function readSheet(canvas, marks) {
-  var im = toGray(canvas), sq = null, qr = readQr(shrink(im, 1800)) || readQr(shrink(im, 1100)) || (Math.max(im.w, im.h) > 2300 ? readQr(shrink(im, 2600)) : null), pts = marks || null;
+  var im = toGray(canvas), sq = null, qr = readQr(shrink(im, 1800)) || readQr(shrink(im, 1100)) || (Math.max(im.w, im.h) > 2300 ? readQr(shrink(im, 2600)) : null), pts = marks || null, S = qr && qr.yose ? YOSE_SHEET : SHEET;
   if (!pts) {
     sq = findSquares(shrink(im, 1500));
-    if (qr) pts = matchMarks(sq, qr);
+    if (qr) pts = matchMarks(sq, qr, S);
     if (!pts && !qr) pts = cornerMarks(sq, im.w, im.h);
   }
   if (!pts) return { ok: false, qr: qr, reason: '四隅の黒い目印が見つかりません' };
-  var sh = warpSheet(im, pts);
+  var sh = warpSheet(im, pts, S);
   if (!sh) return { ok: false, qr: qr, reason: '用紙の形を読み取れません' };
   if (!qr) { // まっすぐにしてから、もう一度コードを読む
     qr = readQr(shrink(sh, 1800));
     if (!qr) { var t = turn180(sh), q2 = readQr(shrink(t, 1800)); if (q2) { sh = t; qr = q2; } }
+    if (qr && qr.yose) return { ok: false, qr: null, reason: '寄せ書きの二次元コードがはっきり写っていません。撮り直してください' };
+  }
+  if (qr && qr.yose) {
+    var f = flatten(sh), st = yoseStats(f, sh.w, qr.yose.n), wn = [];
+    if (st.blank) wn.push(st.blank === (qr.yose.n) ? '何も書かれていません' : '書かれていないマスが' + String(st.blank).replace(/\d/g, function (d) { return '０１２３４５６７８９'.charAt(+d); }) + 'つあります');
+    if (st.dark > 0.74) wn.push('字がかなり薄いです');
+    var pg = cutOut(f, sh.w, S.box, Math.max(0.12, Math.min(0.8, st.dark)));
+    return { ok: true, qr: qr, yose: qr.yose, warn: wn, page: jpg(pg, 0.82), thumb: jpg(small(pg, 420), 0.75) };
   }
   var r = flatten(sh), ink = inkStats(r, sh.w), core = Math.max(0.12, Math.min(0.8, ink.dark)), warn = [];
   if (ink.amount < 0.004) warn.push('作文が書かれていません');

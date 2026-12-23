@@ -18,7 +18,7 @@ h3{font-size:11.5pt;margin:0 0 1.5mm}
 .cover h1{top:63mm;font-size:45pt;line-height:1.25;letter-spacing:.02em}.cover h1 em{font-style:normal;font-size:66pt;color:var(--r);margin-right:1.5mm}
 .cover .logo{top:101mm;left:25mm;width:160mm}
 .cover .ph{top:155mm;left:36mm;right:36mm;height:92mm;background-size:cover;background-position:50% 55%}
-.cover .t3{top:256mm;font-size:12.5pt}.cover .t4{top:267mm;font-size:13.5pt;font-weight:700}.cover .cs{bottom:7mm;font-size:7pt;color:var(--g)}
+.cover .t3{top:256mm;font-size:12.5pt}.cover .t4{top:267mm;font-size:13.5pt;font-weight:700}.cover .cs{bottom:9mm;font-size:8pt;line-height:1.5;color:var(--g)}
 /* 目次 */
 .toch{font-size:24pt;margin-bottom:6mm}
 .toc{list-style:none}.toc li{display:flex;align-items:baseline;font-size:10pt;line-height:1;padding:1.42mm 0}
@@ -103,7 +103,7 @@ h3{font-size:11.5pt;margin:0 0 1.5mm}
 .gal{position:relative}.gal img{position:absolute;display:block;object-fit:cover}
 .pg-ts{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:center}.pg-ts img{max-width:100%;max-height:100%;display:block}
 .tsu .body{top:14mm;bottom:17mm}
-.yo img{display:block;max-width:170mm;max-height:245mm;margin:0 auto}
+.yo .body{top:12mm;bottom:15mm}.yo.recto .body{left:17mm;right:10mm}.yo.verso .body{left:10mm;right:17mm}.yo .yh{height:115mm;margin-top:3mm;display:flex;align-items:center;justify-content:center}.yo .yh>*{flex:1}.yo .yh img{flex:none;display:block;max-width:100%;max-height:100%}
 .feat2{border-bottom:2.2mm solid var(--r);padding-bottom:3mm;margin-bottom:5mm;display:grid;grid-template-columns:auto 1fr;column-gap:7mm;align-items:end}.feat2 h1{font-size:40pt;line-height:1.2;color:var(--r);grid-row:1/4}.feat2 p{font-size:12pt}.feat2 h3{font-size:16pt;margin:0}.feat2 .s{font-size:10pt}
 .cover .cph{top:155mm;height:92mm;left:30mm!important;right:30mm!important;display:flex;align-items:center;justify-content:center}.cover .cph img{max-width:100%;max-height:100%}
 .cover .cph .no-yet{width:100%;height:100%}
@@ -125,3 +125,5 @@ h3{font-size:11.5pt;margin:0 0 1.5mm}
 .ads{display:grid;grid-template-columns:1fr 1fr;gap:5mm}.ads .ad2{grid-column:1/3}
 .adi{display:flex;align-items:center;justify-content:center}.adi img{max-width:100%;max-height:100%;display:block}
 .prac{display:grid;grid-template-columns:1fr 1fr;gap:4mm 8mm;align-items:start}.prac h4{display:flex;align-items:baseline;font-size:12pt;border-bottom:.45mm solid var(--k);padding-bottom:.8mm}.prac h4 span{margin-left:auto;font-size:11pt}.prac table{width:100%;border-collapse:collapse;font-size:10.5pt}.prac td{padding:1.3mm 0;border-bottom:.2mm solid var(--l)}.prac .n{text-align:right;white-space:nowrap;padding-left:3mm}
+.spls{display:grid;gap:9mm}.spl{border-bottom:.2mm solid var(--l);padding:0 0 6mm;text-align:center}.spl>div{width:128mm;margin:0 auto 3mm}.spl p{font-size:11pt}
+.backc .cs{position:absolute;left:20mm;right:20mm;bottom:16mm;text-align:center;font-size:9pt;line-height:1.6;color:var(--g)}.backc .lg{display:flex;flex-wrap:wrap;justify-content:center;gap:4mm 11mm;margin-top:5mm}.backc .lg .adi{width:46mm;height:12mm}
