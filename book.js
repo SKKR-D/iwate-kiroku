@@ -3,7 +3,7 @@
 var B = null, BP = [], ROOT = null, IMG = {}, BSEL = '', FONT_OK = false;
 var FONTS = 'https://fonts.googleapis.com/css2?family=BIZ+UDGothic:wght@400;700&text=%EF%BC%90%EF%BC%91%EF%BC%92%EF%BC%93%EF%BC%94%EF%BC%95%EF%BC%96%EF%BC%97%EF%BC%98%EF%BC%99&display=block';
 var FONTS2 = 'https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=BIZ+UDPMincho:wght@400;700&display=block';
-var BSTYLE = typeof BOOK_CSS === 'undefined' ? 'book.css?v=1223b' : BOOK_CSS;
+var BSTYLE = typeof BOOK_CSS === 'undefined' ? 'book.css?v=1223c' : BOOK_CSS;
 
 function loadBook(force) {
   if (B && !force) return Promise.resolve();
@@ -41,6 +41,7 @@ function teamCard(r, full) {
 function resultGroups(e, sex, both) {
   var rs = resultsOf(e.id, sex), full = e.id === 'K09', teams = {}, order = [], g = [], pre = both ? sex + '　' : '';
   rs.forEach(function (r) { if (r.kind === '団体') { if (!teams[r.data.team]) { teams[r.data.team] = []; order.push(r.data.team); } teams[r.data.team].push(r); } });
+  var tl = typeof TEAMS === 'undefined' ? null : TEAMS[e.id]; if (tl) order.sort(function (a, b) { return (tl.indexOf(a) + 9) % 9 - (tl.indexOf(b) + 9) % 9; }); // ブルー、レッドの順
   var solo = rs.filter(function (r) { return r.kind === '個人'; }), S = solo.filter(function (r) { return r.data.p.length < 2; }), W = solo.filter(function (r) { return r.data.p.length > 1; });
   var team = function () { order.forEach(function (t) {
     var w = 0, l = 0, gw = 0, gl = 0, k = rs.filter(function (r) { return r.kind === '成績' && r.data.team === t; })[0];
@@ -293,7 +294,7 @@ function sponsorPages() {
     else if (r[1] === 'ロゴだけ') only.push('<div class="spl"><div>' + img(r, 34) + '</div><p><b>' + esc(r[0]) + '</b>' + (r[3] ? '　' + esc(r[3]) : '') + '</p></div>');
     else logos.push('<div class="spo"><div>' + img(r, 34) + '</div><div><h3>' + esc(r[0]) + '</h3>' + (r[2] ? '<p>' + br(r[2]) + '</p>' : '') + (r[3] ? '<p class="u">' + esc(r[3]) + '</p>' : '') + '</div></div>');
   });
-  var g = []; if (only.length) g.push({ cls: 'spls', items: only }); if (logos.length) g.push({ cls: 'spos', items: logos }); if (ads.length) g.push({ cls: 'ads', items: ads });
+  var g = []; if (only.length) g.push({ cls: 'spls', items: only }); if (logos.length) g.push({ cls: logos.length < 4 && !only.length && !ads.length ? 'spos wide' : 'spos', items: logos }); if (ads.length) g.push({ cls: 'ads', items: ads });
   if (g.length) out = flow(function (n) { return bh(esc(x.title || '協賛企業のご紹介') + (n ? '（つづき）' : '')) + (x.lead && !n ? '<p class="splead">' + br(x.lead) + '</p>' : ''); }, g);
   return out.concat(full);
 }

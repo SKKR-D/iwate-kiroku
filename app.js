@@ -335,9 +335,23 @@ function editRank(t) {
 function saveRes(o) { return api('saveResult', o).then(function (r) { D.results = D.results.filter(function (x) { return x.id !== r.result.id; }); D.results.push(r.result); return r.result; }); }
 function lastGoal(k) { var g = V.ev === 'K06' || (V.ev === 'K02' && k === '個人') ? 4 : 3; D.results.forEach(function (r) { if (r.ev === V.ev && r.kind === k && r.data.goal) g = r.data.goal; }); return g; }
 function blankG(k) { return { p: [], a: null, b: null, op: '', club: '', st: '' }; }
+// 岩手のチーム名：四県対抗は２チーム（強化指定のＡ・Ｂとは別）。前に入れた団体戦の選手から、どちらかを当てる
+var TEAMS = { K02: ['岩手ブルー', '岩手レッド'] };
+function guessTeam(ids) {
+  if (!TEAMS[V.ev]) return '岩手';
+  var c = {}, best = '', tie = false;
+  resultsOf(V.ev, V.sex).forEach(function (r) { if (r.kind === '団体') r.data.games.forEach(function (g) { g.p.forEach(function (p) { if (ids.indexOf(p) >= 0) c[r.data.team] = (c[r.data.team] || 0) + 1; }); }); });
+  for (var t in c) { if (!best || c[t] > c[best]) { best = t; tie = false; } else if (c[t] === c[best]) tie = true; }
+  return tie ? '' : best;
+}
+function setTeam(t) { F.data.team = t; DIRTY = true; keep(); }
+function teamField(d) {
+  var l = TEAMS[V.ev]; if (!l) return '<label class="lbl" for="f_team_-1">岩手のチーム名</label>' + inp('team', -1, d.team, '例：岩手');
+  return '<span class="lbl">岩手のチーム</span><div class="chips tight">' + l.concat(d.team && l.indexOf(d.team) < 0 ? [d.team] : []).map(function (t) { return '<button type="button" class="chipbtn' + (d.team === t ? ' on' : '') + '" aria-pressed="' + (d.team === t) + '" onclick="setTeam(\'' + esc(t) + '\')">' + esc(t) + '</button>'; }).join('') + '</div>';
+}
 function newResult(k) {
   var last = resultsOf(V.ev, V.sex).filter(function (r) { return r.kind === k; }).pop();
-  F = { kind: k, goal: lastGoal(k), data: k === '団体' ? { team: last ? last.data.team : (teamsSet(V.sex) && ev(V.ev).target === 'Ａ' ? '岩手' : '岩手Ａ'), opp: '', stage: last ? last.data.stage : '', games: [blankG(), blankG(), blankG()] } : { p: [], rank: '', games: [blankG()] } };
+  F = { kind: k, goal: lastGoal(k), data: k === '団体' ? { team: guessTeam([]), opp: '', stage: last ? last.data.stage : '', games: [blankG(), blankG(), blankG()] } : { p: [], rank: '', games: [blankG()] } };
   if (k === '個人') F.data.games[0].st = '予選';
   V.page = 'form'; DIRTY = false; render(); window.scrollTo(0, 0);
 }
@@ -370,7 +384,7 @@ function scoreBtns(i) {
 }
 function setScore(i, a, b) { F.data.games[i].a = a; F.data.games[i].b = b; DIRTY = true; keep(); }
 function otherScore(i) { var g = F.data.games[i], op = function (v) { var h = ''; for (var k = 0; k < 10; k++) h += '<option' + (k === (v || 0) ? ' selected' : '') + '>' + k + '</option>'; return h; }; modal('スコアを入れる', '<div class="two"><div><label class="lbl" for="oa">岩手</label><select id="oa">' + op(g.a) + '</select></div><div><label class="lbl" for="ob">相手</label><select id="ob">' + op(g.b) + '</select></div></div>', [{ label: 'やめる' }, { label: '決める', cls: 'btn-primary', fn: function () { var a = +$('oa').value, b = +$('ob').value; closeModal(); setScore(i, a, b); } }]); }
-function gPick(i) { return function (x) { F.data.games[i].p = toggle(F.data.games[i].p, x); DIRTY = true; keep(); }; }
+function gPick(i) { return function (x) { F.data.games[i].p = toggle(F.data.games[i].p, x); if (F.kind === '団体' && !F.data.team) F.data.team = guessTeam(F.data.games[i].p); DIRTY = true; keep(); }; }
 function gp0(x) { gPick(0)(x); } function gp1(x) { gPick(1)(x); } function gp2(x) { gPick(2)(x); } function gp3(x) { gPick(3)(x); } function gp4(x) { gPick(4)(x); }
 function pPick(x) { F.data.p = toggle(F.data.p, x); DIRTY = true; keep(); }
 function inp(k, i, v, ph, list) { return '<input type="text" id="f_' + k + '_' + i + '" value="' + esc(v) + '" placeholder="' + esc(ph) + '"' + (list ? ' list="' + list + '"' : '') + ' oninput="typed(\'' + k + '\',' + i + ',this.value)"' + (k === 'opp' ? ' onchange="keep()"' : '') + '>'; }
@@ -380,7 +394,7 @@ function vForm() {
   var opps = uniq(D.results.map(function (r) { return r.data.opp; })), clubs = uniq(known().map(function (k) { return k.club; }));
   h = '<datalist id="dl_opp">' + opps.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist><datalist id="dl_club">' + clubs.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>';
   h += '<h2>' + esc(e.name) + '　' + V.sex + F.kind + '戦</h2><div class="card">';
-  if (t) h += '<div class="two"><div><label class="lbl" for="f_team_-1">岩手のチーム名</label>' + inp('team', -1, d.team, '例：岩手Ａ') + '</div><div><label class="lbl" for="f_opp_-1">対戦相手</label>' + inp('opp', -1, d.opp, '例：青森', 'dl_opp') + '</div></div><label class="lbl" for="f_stage_-1">回戦・リーグ（書かなくてもよい）</label>' + inp('stage', -1, d.stage, '例：予選リーグ、１回戦');
+  if (t) h += '<div class="two"><div>' + teamField(d) + '</div><div><label class="lbl" for="f_opp_-1">対戦相手</label>' + inp('opp', -1, d.opp, '例：青森', 'dl_opp') + '</div></div><label class="lbl" for="f_stage_-1">回戦・リーグ（書かなくてもよい）</label>' + inp('stage', -1, d.stage, '例：予選リーグ、１回戦');
   else h += '<b>岩手の選手</b>' + pickPair(d.p, 'pPick') + '<p class="hint">シングルスは１人だけ選びます。</p><label class="lbl" for="f_rank_-1">成績（書かなくてもよい）</label>' + inp('rank', -1, d.rank, '例：第３位、予選２位');
   h += '<label class="lbl">試合の長さ</label><div class="chips"><button type="button" class="chipbtn' + (F.goal === 3 ? ' on' : '') + '" onclick="F.goal=3;keep()">５ゲーム（３先取）</button><button type="button" class="chipbtn' + (F.goal === 4 ? ' on' : '') + '" onclick="F.goal=4;keep()">７ゲーム（４先取）</button></div></div>';
   for (i = 0; i < d.games.length; i++) {
@@ -398,7 +412,7 @@ function addG() { var l = F.data.games, g = blankG(); if (F.kind === '個人' &&
 function saveForm(b, more) {
   var d = F.data, t = F.kind === '団体', bad = '', k, warn = [];
   for (k in { team: 1, opp: 1, stage: 1, rank: 1 }) if (d[k] !== undefined) d[k] = d[k].trim();
-  if (t && !d.team) bad = '岩手のチーム名を入れてください'; else if (t && !d.opp) bad = '対戦相手を入れてください'; else if (!t && !d.p.length) bad = '岩手の選手を選んでください';
+  if (t && !d.team) bad = TEAMS[V.ev] ? TEAMS[V.ev].join('か') + 'を選んでください' : '岩手のチーム名を入れてください'; else if (t && !d.opp) bad = '対戦相手を入れてください'; else if (!t && !d.p.length) bad = '岩手の選手を選んでください';
   d.games.forEach(function (g, i) { g.op = g.op.trim(); g.club = g.club.trim(); var n = zen(i + 1) + (t ? '番' : '試合目'); if (bad) return; if (g.a === null) bad = n + 'のスコアを選んでください'; else if (t && !g.p.length) bad = n + 'の岩手の選手を選んでください'; else if (!g.op) warn.push(n); });
   if (bad) { toast(bad, true); return; }
   var x = tally(d.games), go = function () {
@@ -461,9 +475,9 @@ function scGame(m, solo) { var g = blankG(); g.a = m.a; g.b = m.b; g.op = m.op; 
 function takeTeam(ids) {
   var l = scPick(ids), m = l[0], gs = l.map(function (x) { return scGame(x); }), old = resultsOf(V.ev, V.sex).filter(function (r) { return r.kind === '団体' && flat(r.data.opp) === flat(m.club) && r.data.games.length + gs.length <= 5; });
   var fresh = function () {
-    var last = resultsOf(V.ev, V.sex).filter(function (r) { return r.kind === '団体'; }).pop(); closeModal();
+    var ids = gs.reduce(function (a, g) { return a.concat(g.p); }, []); closeModal();
     while (gs.length < 3) gs.push(blankG());
-    openForm('団体', m.goal, { team: last ? last.data.team : '岩手Ａ', opp: m.club, stage: m.round.replace(/\u200b/g, ''), games: gs });
+    openForm('団体', m.goal, { team: guessTeam(ids), opp: m.club, stage: m.round.replace(/\u200b/g, ''), games: gs });
   };
   if (!old.length) { fresh(); return; }
   modal('どの団体戦に入れますか', '<p>' + esc(m.club) + 'との団体戦が、もう入っています。</p>', old.map(function (r) { return { label: r.data.team + ' 対 ' + r.data.opp + ' に足す', cls: 'btn-ghost', fn: function () { closeModal(); var d = JSON.parse(JSON.stringify(r.data)); d.games = d.games.concat(gs); openForm('団体', r.data.goal || m.goal, d, r); } }; }).concat([{ label: '新しい団体戦にする', cls: 'btn-primary', fn: fresh }]));
