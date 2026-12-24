@@ -430,7 +430,7 @@ function binp(path, label, val, kind) {
 }
 function vWordForm() {
   var k = BF.k, h = '<h2>' + esc(k) + '</h2>', F = FORMS[k];
-  if (k === '寄せ書き') { h += '<p class="lead">専用の用紙は、「作文」の画面から作文と一緒に入れられます。ここでは、専用の用紙を使わなかったときの写真やPDFを入れたり、外したりできます。入れなければ、ページはできません。</p>' + YOSE.map(function (e) { return '<div class="card"><b>' + esc(e.name) + '</b>' + ['男子', '女子'].map(function (s) { var on = B.inserts.indexOf(e.id + s) >= 0; return '<div class="prog" style="cursor:default"><b>' + s + '</b><span class="v">' + (on ? '<span class="chip chip-ok">入っています</span>' : '<span class="muted">なし</span>') + '</span>' + (on ? '<button class="link" onclick="dropInsert(\'' + e.id + s + '\')">外す</button>' : '') + '<button class="link" onclick="pickInsert(\'' + e.id + '\',\'' + s + '\')">' + (on ? '入れ替える' : '写真かPDFを入れる') + '</button></div>'; }).join('') + '</div>'; }).join(''); $('main').innerHTML = h; dock(''); return; }
+  if (k === '寄せ書き') { h += '<p class="lead">結果ノートに書いた寄せ書きを、行事ごとに男女１枚ずつ入れます。「作文」の画面の下からも入れられます。入れなければ、ページはできません。</p>' + YOSE.map(function (e) { return '<div class="card"><b>' + esc(e.name) + '</b>' + ['男子', '女子'].map(function (s) { var on = B.inserts.indexOf(e.id + s) >= 0; return '<div class="prog" style="cursor:default"><b>' + s + '</b><span class="v">' + (on ? '<span class="chip chip-ok">入っています</span>' : '<span class="muted">なし</span>') + '</span>' + (on ? '<button class="link" onclick="dropInsert(\'' + e.id + s + '\')">外す</button>' : '') + '<button class="link" onclick="takeYose(\'' + e.id + '\',\'' + s + '\')">' + (on ? '入れ替える' : '撮る・選ぶ') + '</button></div>'; }).join('') + '</div>'; }).join(''); $('main').innerHTML = h; dock(''); return; }
   if (k === '行事') h += D.events.map(function (e) { var x = evBook(e); return '<details' + (BF.open === e.id ? ' open' : '') + '><summary>' + esc(e.name) + '</summary><div>' + EVF.map(function (f) { return binp([e.id, f[0]], f[1], f[0] === 'scene' ? (x.scene ? 'あり' : 'なし') : x[f[0]], f[2]); }).join('') + (e.id === 'K09' ? '<h3>大きく載せる成績（入賞したときだけ）</h3>' + [['f1', '種目（例：男子ダブルス）'], ['f2', '成績（例：第３位）'], ['f3', '選手名'], ['f4', 'ひとこと']].map(function (f) { return binp([e.id, f[0]], f[1], x[f[0]]); }).join('') : '') + '</div></details>'; }).join('');
   if (F) {
     if (F.note) h += '<p class="lead">' + F.note + '</p>';
@@ -461,8 +461,8 @@ function trimWhite(c) {
   var p = Math.round((x1 - x0) * 0.01) + 2; x0 = Math.max(0, x0 - p); y0 = Math.max(0, y0 - p); x1 = Math.min(W - 1, x1 + p); y1 = Math.min(H - 1, y1 + p);
   var o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height); return o;
 }
-function pickImage(fn, trim) {
-  var f = document.createElement('input'); f.type = 'file'; f.accept = 'application/pdf,image/jpeg,image/png';
+function pickImage(fn, trim, cam) {
+  var f = document.createElement('input'); f.type = 'file'; f.accept = cam ? 'image/*' : 'application/pdf,image/jpeg,image/png'; if (cam) f.setAttribute('capture', 'environment');
   f.onchange = function () {
     var x = f.files[0]; if (!x) return; toast('読み込んでいます…');
     (/pdf$/i.test(x.type) || /\.pdf$/i.test(x.name) ? pdfLib().then(function () { return bytes(x); }).then(function (b) { return pdfjsLib.getDocument({ data: b, isEvalSupported: false }).promise; }).then(function (p) { return p.getPage(1); }).then(function (pg) { var v = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 2900 / Math.max(v.width, v.height) }), c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height); return pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise.then(function () { return c; }); }) : imageCanvas(x)).then(function (c) {
@@ -475,7 +475,6 @@ function pickImage(fn, trim) {
   f.click();
 }
 function gotInsert(k) { delete IMG['Y' + k]; if (B.inserts.indexOf(k) < 0) B.inserts.push(k); if (k.indexOf('AD')) setYose(k, true); }
-function pickInsert(e, s) { pickImage(function (im) { return api('saveInsert', { ev: e, sex: s, image: im }).then(function (r) { gotInsert(r.key); render(); toast('入れました'); }); }); }
 function pickAd(i) {
   pickImage(function (im, px) {
     var row = BF.d.rows[i], no = row[4] || String(new Date().getTime());

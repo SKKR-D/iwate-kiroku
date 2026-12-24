@@ -29,17 +29,28 @@ function act(i) { if (ACTS[i].fn) ACTS[i].fn($('mb' + i)); else closeModal(); }
 function hold(btn, on, label) { if (!btn) return; if (on) { btn.setAttribute('data-l', btn.textContent); btn.textContent = label || '保存中…'; btn.disabled = true; } else { btn.disabled = false; btn.textContent = btn.getAttribute('data-l'); } }
 
 function ev(id) { for (var i = 0; i < D.events.length; i++) if (D.events[i].id === id) return D.events[i]; return null; }
-// 寄せ書きを書く行事（男女１枚ずつ）。05と08は作文がなく、冊子では「練習会」にまとめる
+// 寄せ書きを書く行事（男女１枚ずつ。結果ノートの半分を横にして書き、写真で入れる）。05と08は作文がなく、冊子では「練習会」にまとめる
 var YOSE = [{ id: 'K02', no: '02', name: '四県対抗', n: 12 }, { id: 'K03', no: '03', name: '北東北三県選抜練習試合', n: 8 }, { id: 'K04', no: '04', name: '北海道遠征', n: 8 }, { id: 'K05', no: '05', name: 'スマイルプロジェクト', n: 12, start: '2027/02/13', end: '2027/02/14' }, { id: 'K06', no: '06', name: '東北六県対抗', n: 8 }, { id: 'K08', no: '08', name: '３月20日の練習会', n: 12, start: '2027/03/20', end: '2027/03/20' }];
 function yoseBy(k, v) { return YOSE.filter(function (y) { return y[k] === v; })[0] || null; }
 function hasYose(k) { return (D.yose || []).indexOf(k) >= 0; }
 function setYose(k, on) { D.yose = (D.yose || []).filter(function (x) { return x !== k; }); if (on) D.yose.push(k); if (B) B.inserts = B.inserts.filter(function (x) { return x !== k; }).concat(on ? [k] : []); if (typeof IMG !== 'undefined') delete IMG['Y' + k]; }
 function yoseList() {
-  return '<h2>寄せ書き</h2><p class="small muted">専用の用紙なら、作文の束に混ぜて入れても、行事と男女を見分けます。</p><div class="card">' + YOSE.map(function (y) { return '<div class="prog" style="cursor:default"><b style="flex:1 1 auto;min-width:0">' + esc(y.name) + '</b><span class="nb">' + ['男子', '女子'].map(function (s) { return hasYose(y.id + s) ? '<button class="chip chip-ok" style="border:0;cursor:pointer" onclick="openYose(\'' + y.id + '\',\'' + s + '\')">' + s + '　見る</button>' : '<span class="muted small">' + s + '　まだ</span>'; }).join('　') + '</span></div>'; }).join('') + '</div>';
+  return '<h2>寄せ書き</h2><p class="small muted">結果ノートに書いた寄せ書きを、行事ごとに男子１枚、女子１枚ずつ撮影します。</p><div class="card">' + YOSE.map(function (y) { return '<div class="prog" style="cursor:default"><b style="flex:1 1 auto;min-width:0">' + esc(y.name) + '</b><span class="nb">' + ['男子', '女子'].map(function (s) { return hasYose(y.id + s) ? '<button class="chip chip-ok" style="border:0;cursor:pointer" onclick="openYose(\'' + y.id + '\',\'' + s + '\')">' + s + '　見る</button>' : '<button class="chip chip-warn" style="border:0;cursor:pointer;padding:9px 10px" onclick="takeYose(\'' + y.id + '\',\'' + s + '\')">' + s + '　撮る</button>'; }).join('　') + '</span></div>'; }).join('') + '</div>';
 }
 function openYose(id, s) {
-  var k = id + s; modal('寄せ書き　' + yoseBy('id', id).name + '　' + s, '<div class="full" id="full"><p class="muted">読み込んでいます…</p></div>', [{ label: '削除する', cls: 'btn-danger', fn: function (b) { modal('この寄せ書きを削除しますか', '<p>冊子のページもなくなります。もう一度使うときは、紙から入れ直します。</p>', [{ label: 'やめる' }, { label: '削除する', cls: 'btn-danger', fn: function (b2) { hold(b2, true); api('deleteInsert', { key: k }).then(function () { setYose(k, false); closeModal(); render(); toast('削除しました'); }).catch(function (e) { hold(b2, false); oops(e); }); } }]); } }, { label: '閉じる', cls: 'btn-primary' }], true);
+  var k = id + s; modal('寄せ書き　' + yoseBy('id', id).name + '　' + s, '<div class="full" id="full"><p class="muted">読み込んでいます…</p></div>', [{ label: '削除する', cls: 'btn-danger', fn: function (b) { modal('この寄せ書きを削除しますか', '<p>冊子のページもなくなります。もう一度使うときは、撮り直します。</p>', [{ label: 'やめる' }, { label: '削除する', cls: 'btn-danger', fn: function (b2) { hold(b2, true); api('deleteInsert', { key: k }).then(function () { setYose(k, false); closeModal(); render(); toast('削除しました'); }).catch(function (e) { hold(b2, false); oops(e); }); } }]); } }, { label: '撮り直す', fn: function () { takeYose(id, s); } }, { label: '閉じる', cls: 'btn-primary' }], true);
   api('getInsert', { key: k }).then(function (r) { if ($('full')) $('full').innerHTML = '<img alt="" src="data:image/jpeg;base64,' + r.base64 + '">'; }).catch(function (e) { if ($('full')) $('full').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+}
+// 寄せ書きを撮って入れる。入れる前に、向きと写りを見てもらう
+function takeYose(id, s) {
+  var t = '寄せ書き　' + yoseBy('id', id).name + '　' + s, go = function (im) { closeModal(); showTaken(id, s, t, im); };
+  modal(t, '<p>ノートの半分だけが写るように、真上から撮ってください。影や指が入らない、明るい所で撮ります。</p>', [{ label: '写真・PDFから選ぶ', fn: function () { pickImage(go); } }, { label: 'カメラで撮る', cls: 'btn-primary', fn: function () { pickImage(go, false, true); } }]);
+}
+function showTaken(id, s, t, im) {
+  modal(t, '<p>文字が横に読める向きになっていますか。</p><div class="full"><img id="tk" alt="撮った寄せ書き" src="data:image/jpeg;base64,' + im + '" style="max-height:52vh;object-fit:contain"></div>', [{ label: '撮り直す', fn: function () { takeYose(id, s); } }, { label: '向きを変える', fn: function (b) { hold(b, true, '回しています…'); turn90(im).then(function (x) { im = x; $('tk').src = 'data:image/jpeg;base64,' + x; hold(b, false); }); } }, { label: 'これで入れる', cls: 'btn-primary', fn: function (b) { hold(b, true, '入れています…'); api('saveInsert', { ev: id, sex: s, image: im }).then(function (r) { setYose(r.key, true); closeModal(); keep(); toast('入れました'); }).catch(function (e) { hold(b, false); oops(e); }); } }], true);
+}
+function turn90(b64) {
+  return new Promise(function (ok) { var i = new Image(); i.onload = function () { var c = document.createElement('canvas'), g = c.getContext('2d'); c.width = i.naturalHeight; c.height = i.naturalWidth; g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(i, 0, 0); ok(jpg(c, 0.92).split(',')[1]); }; i.src = 'data:image/jpeg;base64,' + b64; });
 }
 function evByNo(no) { for (var i = 0; i < D.events.length; i++) if (D.events[i].no === no) return D.events[i]; return null; }
 function pl(id) { for (var i = 0; i < D.players.length; i++) if (D.players[i].id === id) return D.players[i]; return null; }
@@ -113,7 +124,7 @@ function vEssay() {
   }
   h += '</div>'; if (off.length) h += '<h3>参加しなかった選手</h3><div class="chips">' + off.map(function (p) { return '<button class="chipbtn" onclick="askAbsent(\'' + p.id + '\',false)">' + esc(p.name) + '</button>'; }).join('') + '</div>';
   $('main').innerHTML = h + yoseList();
-  dock('<button class="btn btn-primary btn-block" onclick="pick()">作文・寄せ書きを入れる（PDF・写真）</button>');
+  dock('<button class="btn btn-primary btn-block" onclick="pick()">作文を入れる（PDF・写真）</button>');
   loadThumbs('essayThumbs', ids, function (id) { return $('t_' + id); });
 }
 function askAbsent(id, on) {
