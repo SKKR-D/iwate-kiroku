@@ -234,7 +234,7 @@ function readSheet(canvas, marks) {
   if (!qr) { // まっすぐにしてから、もう一度コードを読む
     qr = readQr(shrink(sh, 1800));
     if (!qr) { var t = turn180(sh), q2 = readQr(shrink(t, 1800)); if (q2) { sh = t; qr = q2; } }
-    if (qr && qr.yose) return { ok: false, qr: null, reason: '寄せ書きの二次元コードがはっきり写っていません。撮り直してください' };
+    if (qr && qr.yose) return { ok: false, qr: null, reason: '寄せ書きのQRがはっきり写っていません。撮り直してください' };
   }
   if (qr && qr.yose) {
     var f = flatten(sh), st = yoseStats(f, sh.w, qr.yose.n), wn = [];
