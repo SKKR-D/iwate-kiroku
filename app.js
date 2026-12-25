@@ -450,13 +450,20 @@ function scDone(m) {
   }); });
   return hit;
 }
-function scList() { return ((SC[V.ev] || {}).matches || []).filter(function (m) { return m.sex === V.sex; }); }
+// 団体戦の「岩手ブルー ２の③」（２つ目の対戦の３試合目）を読む。④からは練習試合扱い
+function scTie(m) {
+  var s = String(m.round || '').replace(/[\u2460-\u2473]/g, function (c) { return '<' + (c.charCodeAt(0) - 0x245F) + '>'; }).normalize('NFKC').replace(/\s/g, ''), x = s.match(/^(岩手ブルー|岩手レッド|岩手)(\d{1,2})の<?(\d{1,2})>?$/);
+  return x ? { team: x[1], tie: +x[2], no: +x[3] } : null;
+}
+function scAll() { return ((SC[V.ev] || {}).matches || []).filter(function (m) { return m.sex === V.sex; }); }
+function scPrac(m) { var t = scTie(m); return !!t && t.no > 3; }
+function scList() { return scAll().filter(function (m) { return !scPrac(m); }); }
 function scBanner() { var n = scList().filter(function (m) { return !scDone(m); }).length; return n ? '<div class="card"><div class="res-head"><b>スコアシステムの記録に、まだ取り込んでいない試合が' + zen(n) + 'つあります</b><button class="btn btn-ghost" onclick="nav(\'score\')">取り込む</button></div></div>' : ''; }
 // 同じ日・同じ回戦・同じ相手で、選手が重ならない３試合は、１つの団体戦とみなす
 function scGroups(l) {
   var by = {}, ks = [], o = [];
-  l.forEach(function (m) { var k = [m.date, m.round, m.club].join('|'); if (!by[k]) { by[k] = []; ks.push(k); } by[k].push(m); });
-  ks.forEach(function (k) { var g = by[k], seen = {}, dup = false; g.forEach(function (m) { m.p.forEach(function (p) { if (seen[p]) dup = true; seen[p] = 1; }); }); if (g.length === 3 && !dup && g[0].club) o.push(g); else g.forEach(function (m) { o.push([m]); }); });
+  l.forEach(function (m) { var t = scTie(m), k = t ? ['団体', m.date, t.team, t.tie].join('|') : [m.date, m.round, m.club].join('|'); if (!by[k]) { by[k] = []; ks.push(k); } by[k].push(m); });
+  ks.forEach(function (k) { if (scTie(by[k][0])) { o.push(by[k].sort(function (a, b) { return scTie(a).no - scTie(b).no; })); return; } var g = by[k], seen = {}, dup = false; g.forEach(function (m) { m.p.forEach(function (p) { if (seen[p]) dup = true; seen[p] = 1; }); }); if (g.length === 3 && !dup && g[0].club) o.push(g); else g.forEach(function (m) { o.push([m]); }); });
   return o;
 }
 function scRow(m) { return { p: m.p, a: m.a, b: m.b, op: m.op, club: '', st: '' }; }
@@ -470,11 +477,13 @@ function vScore() {
   if (s.other && s.other[V.sex]) h += '<p class="muted small">同じ日の練習試合など' + zen(s.other[V.sex]) + '試合は、ここには出していません。練習試合は、冊子の「練習試合の記録」に勝敗の数だけが入ります。</p>';
   if (!rest.length) h += '<p class="empty card">' + (l.length ? 'すべて入っています' : 'この行事の日に記録した試合はありません') + '</p>';
   scGroups(rest).forEach(function (g) {
-    var m = g[0], ids = g.map(function (x) { return x.id; }).join(), lost = [].concat.apply([], g.map(function (x) { return x.lost; }));
-    h += '<div class="card"><div class="res-head"><h3>' + esc((m.round ? m.round + '　' : '') + '対 ' + (m.club || '（相手チーム名なし）')) + '</h3><span class="muted small">' + esc((m.tour ? m.tour + '　' : '') + md(m.date)) + '</span></div>' + rows(g.map(scRow), true) +
+    var m = g[0], tie = scTie(m), ids = g.map(function (x) { return x.id; }).join(), lost = [].concat.apply([], g.map(function (x) { return x.lost; }));
+    h += '<div class="card"><div class="res-head"><h3>' + esc((tie ? tie.team + '　' + zen(tie.tie) + 'つ目の対戦　' : m.round ? m.round + '　' : '') + '対 ' + (m.club || '（相手チーム名なし）')) + '</h3><span class="muted small">' + esc((m.tour ? m.tour + '　' : '') + md(m.date)) + '</span></div>' + rows(g.map(scRow), true) +
       (lost.length ? '<p class="err">名簿にいない選手がいます：' + esc(lost.join('、')) + '</p>' : '') + (g.some(function (x) { return x.stop; }) ? '<p><span class="chip chip-warn">打ち切りの試合があります</span></p>' : '') +
-      '<div class="btn-row" style="margin-top:12px"><button class="btn ' + (g.length > 1 ? 'btn-primary' : 'btn-ghost') + '" onclick="takeTeam(\'' + ids + '\')">団体戦に入れる</button>' + (g.length > 1 ? '<button class="btn btn-ghost" onclick="splitSc(\'' + ids + '\')">１試合ずつ分ける</button>' : '<button class="btn btn-ghost" onclick="takeSolo(\'' + ids + '\')">個人戦に入れる</button>') + '</div></div>';
+      '<div class="btn-row" style="margin-top:12px"><button class="btn ' + (tie || g.length > 1 ? 'btn-primary' : 'btn-ghost') + '" onclick="takeTeam(\'' + ids + '\')">団体戦に入れる</button>' + (tie ? '' : g.length > 1 ? '<button class="btn btn-ghost" onclick="splitSc(\'' + ids + '\')">１試合ずつ分ける</button>' : '<button class="btn btn-ghost" onclick="takeSolo(\'' + ids + '\')">個人戦に入れる</button>') + '</div></div>';
   });
+  var prac = scAll().filter(scPrac);
+  if (prac.length) h += '<details><summary>団体戦の④からの試合（練習試合扱い）　' + zen(prac.length) + '試合</summary><div>' + rows(prac.map(scRow), true) + '</div></details>';
   if (done.length) h += '<details><summary>もう入っている試合　' + zen(done.length) + '試合</summary><div>' + rows(done.map(scRow), true) + '</div></details>';
   $('main').innerHTML = h + '<div class="center"><button class="link" onclick="loadScores(V.ev,true);render()">新しい試合を見に行く</button></div>';
 }
@@ -484,11 +493,11 @@ function splitSc(ids) { scPick(ids).forEach(function (m, i) { m.round = (m.round
 function openForm(k, goal, data, r) { F = { id: r && r.id, rev: r && r.rev, kind: k, goal: goal, data: data }; V.page = 'form'; DIRTY = true; render(); window.scrollTo(0, 0); }
 function scGame(m, solo) { var g = blankG(); g.a = m.a; g.b = m.b; g.op = m.op; g.src = m.id; if (solo) { g.club = m.club; g.st = m.round.replace(/\u200b/g, ''); } else g.p = m.p.slice(); return g; }
 function takeTeam(ids) {
-  var l = scPick(ids), m = l[0], gs = l.map(function (x) { return scGame(x); }), old = resultsOf(V.ev, V.sex).filter(function (r) { return r.kind === '団体' && flat(r.data.opp) === flat(m.club) && r.data.games.length + gs.length <= 5; });
+  var l = scPick(ids), m = l[0], tie = scTie(m), gs = l.map(function (x) { return scGame(x); }), old = resultsOf(V.ev, V.sex).filter(function (r) { return r.kind === '団体' && flat(r.data.opp) === flat(m.club) && (!tie || r.data.team === tie.team) && r.data.games.length + gs.length <= 5; });
   var fresh = function () {
     var ids = gs.reduce(function (a, g) { return a.concat(g.p); }, []); closeModal();
     while (gs.length < 3) gs.push(blankG());
-    openForm('団体', m.goal, { team: guessTeam(ids), opp: m.club, stage: m.round.replace(/\u200b/g, ''), games: gs });
+    openForm('団体', m.goal, { team: tie ? tie.team : guessTeam(ids), opp: m.club, stage: tie ? '' : m.round.replace(/\u200b/g, ''), games: gs });
   };
   if (!old.length) { fresh(); return; }
   modal('どの団体戦に入れますか', '<p>' + esc(m.club) + 'との団体戦が、もう入っています。</p>', old.map(function (r) { return { label: r.data.team + ' 対 ' + r.data.opp + ' に足す', cls: 'btn-ghost', fn: function () { closeModal(); var d = JSON.parse(JSON.stringify(r.data)); d.games = d.games.concat(gs); openForm('団体', r.data.goal || m.goal, d, r); } }; }).concat([{ label: '新しい団体戦にする', cls: 'btn-primary', fn: fresh }]));
