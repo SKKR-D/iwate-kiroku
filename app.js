@@ -30,7 +30,7 @@ function hold(btn, on, label) { if (!btn) return; if (on) { btn.setAttribute('da
 
 function ev(id) { for (var i = 0; i < D.events.length; i++) if (D.events[i].id === id) return D.events[i]; return null; }
 // 寄せ書きを書く行事（男女１枚ずつ。選抜ノートの半分を横にして書き、写真で入れる）。05と08は作文がなく、冊子では「練習会」にまとめる
-var YOSE = [{ id: 'K02', no: '02', name: '四県対抗', n: 12 }, { id: 'K03', no: '03', name: '北東北三県選抜練習試合', n: 8 }, { id: 'K04', no: '04', name: '北海道遠征', n: 8 }, { id: 'K05', no: '05', name: 'スマイルプロジェクト', n: 12, start: '2027/02/13', end: '2027/02/14' }, { id: 'K06', no: '06', name: '東北六県対抗', n: 8 }, { id: 'K08', no: '08', name: '第８回練習会', n: 12, start: '2027/03/20', end: '2027/03/20' }];
+var YOSE = [{ id: 'K02', no: '02', name: '四県対抗', n: 12 }, { id: 'K03', no: '03', name: '東北北三県選抜練習試合', n: 8 }, { id: 'K04', no: '04', name: '北海道遠征', n: 8 }, { id: 'K05', no: '05', name: 'スマイルプロジェクト', n: 12, start: '2027/02/13', end: '2027/02/14' }, { id: 'K06', no: '06', name: '東北六県対抗', n: 8 }, { id: 'K08', no: '08', name: '第８回練習会', n: 12, start: '2027/03/20', end: '2027/03/20' }];
 function yoseBy(k, v) { return YOSE.filter(function (y) { return y[k] === v; })[0] || null; }
 function hasYose(k) { return (D.yose || []).indexOf(k) >= 0; }
 function setYose(k, on) { D.yose = (D.yose || []).filter(function (x) { return x !== k; }); if (on) D.yose.push(k); if (B) B.inserts = B.inserts.filter(function (x) { return x !== k; }).concat(on ? [k] : []); if (typeof IMG !== 'undefined') delete IMG['Y' + k]; }
